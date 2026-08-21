@@ -1,4 +1,34 @@
-node_modules
-.agents
+# Node & dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Environment & secrets
 .env
-memory_db
+.env.local
+.env.*.local
+
+# Memory database & snapshots
+memory_db/
+recovery_snapshot.json
+hells_kitchen_progress.json
+captured_*.json
+
+# Desktop Apps & Build Output
+dist/
+build/
+out/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/
+
+# System & IDE files
+.DS_Store
+.agents/
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+as_wrapper.c
+

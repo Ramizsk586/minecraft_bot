@@ -9,7 +9,7 @@ echo.
 echo Please choose how you want to run the bot:
 echo.
 echo [1] Start Bot (Console Mode - standard)
-echo [2] Start Bot Dashboard (GUI Mode - Electron App)
+echo [2] Start Bot Desktop (GUI Mode - Tauri App)
 echo [3] Start Bot (Development Mode - Auto-restart)
 echo [4] Exit
 echo.
@@ -32,8 +32,8 @@ goto end
 
 :gui
 cls
-echo Starting bot dashboard (Electron app)...
-npm run app
+echo Starting bot desktop (Tauri app)...
+npm run tauri:dev
 goto end
 
 :dev

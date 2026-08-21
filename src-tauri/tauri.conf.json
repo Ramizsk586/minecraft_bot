@@ -1,0 +1,43 @@
+{
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/dev/crates/tauri-schema-generator/schemas/config.schema.json",
+  "productName": "Minecraft Bot Manager",
+  "version": "1.0.0",
+  "identifier": "com.minecraft.botmanager",
+  "build": {
+    "beforeDevCommand": "node src/bot.js",
+    "beforeBuildCommand": "",
+    "devUrl": "http://localhost:3000",
+    "frontendDist": "../public"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Minecraft Bot Manager",
+        "url": "http://localhost:3000",
+        "width": 1024,
+        "height": 768,
+        "minWidth": 800,
+        "minHeight": 600,
+        "decorations": false,
+        "resizable": true,
+        "center": true,
+        "backgroundColor": "#060608"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "icon": ["icons/icon.ico"],
+    "targets": "all",
+    "resources": [
+      "../public",
+      "../src",
+      "../node_modules",
+      "../package.json"
+    ]
+  }
+}

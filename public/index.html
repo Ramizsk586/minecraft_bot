@@ -615,11 +615,98 @@
             margin-top: 4px;
             display: none;
         }
+
+        /* ── Custom Titlebar (Tauri) ── */
+        .custom-titlebar {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 32px;
+            background: var(--bg-sidebar);
+            border-bottom: 1px solid var(--border);
+            z-index: 9999;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 0 0 14px;
+            -webkit-app-region: drag;
+            user-select: none;
+        }
+
+        .tauri-active .custom-titlebar {
+            display: flex;
+        }
+
+        .titlebar-text {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            letter-spacing: 0.02em;
+            pointer-events: none;
+        }
+
+        .titlebar-controls {
+            display: flex;
+            height: 100%;
+            -webkit-app-region: no-drag;
+        }
+
+        .titlebar-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 46px;
+            height: 100%;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: background 0.12s, color 0.12s;
+        }
+
+        .titlebar-btn:hover {
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+        }
+
+        .titlebar-btn.titlebar-close:hover {
+            background: var(--accent-red);
+            color: #fff;
+        }
+
+        .titlebar-btn svg {
+            width: 12px;
+            height: 12px;
+            stroke: currentColor;
+            stroke-width: 1.5;
+            fill: none;
+        }
+
+        .tauri-active .app-container {
+            padding-top: 32px;
+        }
     </style>
 </head>
 <body>
 
     <div class="app-container">
+        <!-- Custom Titlebar (visible only in Tauri desktop mode) -->
+        <div class="custom-titlebar" id="custom-titlebar">
+            <span class="titlebar-text">Minecraft Bot Manager</span>
+            <div class="titlebar-controls">
+                <button class="titlebar-btn" id="titlebar-minimize" title="Minimize">
+                    <svg viewBox="0 0 12 12"><line x1="1" y1="6" x2="11" y2="6" /></svg>
+                </button>
+                <button class="titlebar-btn" id="titlebar-maximize" title="Maximize">
+                    <svg viewBox="0 0 12 12" id="maximize-icon"><rect x="1.5" y="1.5" width="9" height="9" /></svg>
+                </button>
+                <button class="titlebar-btn titlebar-close" id="titlebar-close" title="Close">
+                    <svg viewBox="0 0 12 12"><line x1="1" y1="1" x2="11" y2="11" /><line x1="11" y1="1" x2="1" y2="11" /></svg>
+                </button>
+            </div>
+        </div>
+
         <!-- Sidebar Navigation on Left -->
         <aside class="sidebar">
             <div class="sidebar-container">
@@ -1269,6 +1356,51 @@
 
         // Initial fetch
         fetchTemplates();
+
+        // ── Tauri Desktop Integration ──
+        (function () {
+            if (window.__TAURI__) {
+                document.body.classList.add('tauri-active');
+
+                var invoke = window.__TAURI__.core.invoke;
+                var listen = window.__TAURI__.event.listen;
+
+                // Minimize
+                document.getElementById('titlebar-minimize').addEventListener('click', function () {
+                    invoke('minimize_window');
+                });
+
+                // Maximize / Restore
+                var maximizeBtn = document.getElementById('titlebar-maximize');
+                var maximizeIcon = document.getElementById('maximize-icon');
+                maximizeBtn.addEventListener('click', function () {
+                    invoke('maximize_window');
+                });
+
+                // Close
+                document.getElementById('titlebar-close').addEventListener('click', function () {
+                    invoke('close_window');
+                });
+
+                // Double-click titlebar to toggle maximize
+                document.getElementById('custom-titlebar').addEventListener('dblclick', function () {
+                    invoke('maximize_window');
+                });
+
+                // Sync maximize icon state from Rust events
+                listen('window:maximized', function (event) {
+                    var isMax = event.payload;
+                    if (isMax) {
+                        maximizeIcon.innerHTML =
+                            '<rect x="3.5" y="0.5" width="7" height="7" />' +
+                            '<rect x="1.5" y="3.5" width="7" height="7" />';
+                    } else {
+                        maximizeIcon.innerHTML =
+                            '<rect x="1.5" y="1.5" width="9" height="9" />';
+                    }
+                });
+            }
+        })();
     </script>
 </body>
 </html>

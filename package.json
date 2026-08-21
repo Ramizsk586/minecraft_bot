@@ -6,11 +6,11 @@
   "scripts": {
     "start": "node src/bot.js",
     "dev": "node --watch src/bot.js",
-    "app": "electron main.js"
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
     "dotenv": "^16.0.0",
-    "electron": "^30.0.0",
     "express": "^5.2.1",
     "lowdb": "^7.0.1",
     "mineflayer": "^4.20.0",
@@ -22,5 +22,8 @@
     "prismarine-item": "^1.14.0",
     "socket.io": "^4.8.3",
     "vectra": "^0.15.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4"
   }
 }
