@@ -69,6 +69,7 @@ function applyHooks(bot) {
     // Reset counters when not moving
     if (!bot.pathfinder || !bot.pathfinder.isMoving()) {
       lastPos = null;
+      lastPosTime = Date.now();
       return;
     }
 

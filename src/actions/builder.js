@@ -2,6 +2,7 @@ const { sleep } = require('../utils');
 const { Vec3 } = require('vec3');
 const { placeBlockAt } = require('./building');
 const libraryBuilds = require('../library/builds');
+const craftBrain = require('../brain/craft');
 
 const LOG_TO_PLANK = {
   oak_log: 'oak_planks',
@@ -269,11 +270,8 @@ async function ensurePlanks(bot, needed) {
   if (oakLogs <= 0) return false;
 
   const batches = Math.ceil(missingPlanks / 4);
-  const recipes = bot.recipesFor(bot.registry.itemsByName['oak_planks']?.id, null, 1, null);
-  if (!recipes.length) return false;
-
   try {
-    await bot.craft(recipes[0], Math.min(batches, oakLogs), null);
+    await craftBrain.craft(bot, 'oak_planks', Math.min(batches, oakLogs), { silent: true });
   } catch (err) {
     console.log(`builder ensurePlanks failed: ${err.message}`);
   }
@@ -286,38 +284,30 @@ async function ensureFenceAndGate(bot, blueprint) {
   const gateNeed = blueprint.materials.optional.oak_fence_gate || 0;
 
   if (fenceNeed > 0 && countInventory(bot, 'oak_fence') < fenceNeed) {
-    const recipes = bot.recipesFor(bot.registry.itemsByName['oak_fence']?.id, null, 1, null);
-    if (recipes.length) {
-      const missing = fenceNeed - countInventory(bot, 'oak_fence');
-      const batches = Math.ceil(missing / 3);
-      try {
-        await bot.craft(recipes[0], batches, null);
-      } catch (err) {
-        console.log(`builder craft fence failed: ${err.message}`);
-      }
+    const missing = fenceNeed - countInventory(bot, 'oak_fence');
+    const batches = Math.ceil(missing / 3);
+    try {
+      await craftBrain.craft(bot, 'oak_fence', batches, { silent: true });
+    } catch (err) {
+      console.log(`builder craft fence failed: ${err.message}`);
     }
   }
 
   if (gateNeed > 0 && countInventory(bot, 'oak_fence_gate') < gateNeed) {
-    const recipes = bot.recipesFor(bot.registry.itemsByName['oak_fence_gate']?.id, null, 1, null);
-    if (recipes.length) {
-      try {
-        await bot.craft(recipes[0], gateNeed, null);
-      } catch (err) {
-        console.log(`builder craft fence gate failed: ${err.message}`);
-      }
+    try {
+      await craftBrain.craft(bot, 'oak_fence_gate', gateNeed, { silent: true });
+    } catch (err) {
+      console.log(`builder craft fence gate failed: ${err.message}`);
     }
   }
 }
 
 async function ensureLadders(bot, needed) {
   if (!needed || countInventory(bot, 'ladder') >= needed) return true;
-  const recipes = bot.recipesFor(bot.registry.itemsByName['ladder']?.id, null, 1, null);
-  if (!recipes.length) return false;
   const missing = needed - countInventory(bot, 'ladder');
   const batches = Math.ceil(missing / 3);
   try {
-    await bot.craft(recipes[0], batches, null);
+    await craftBrain.craft(bot, 'ladder', batches, { silent: true });
   } catch (err) {
     console.log(`builder craft ladder failed: ${err.message}`);
   }
@@ -342,12 +332,9 @@ async function ensureGlassPanes(bot, needed) {
     const furnaceNearby = hasNearbyBlock(bot, 'furnace', 12);
     const furnaceItem = bot.inventory.items().find(item => item.name === 'furnace');
     if (!furnaceNearby && !furnaceItem && countInventory(bot, 'cobblestone') >= 8) {
-      const furnaceRecipes = bot.recipesFor(bot.registry.itemsByName['furnace']?.id, null, 1, null);
-      if (furnaceRecipes.length) {
-        try {
-          await bot.craft(furnaceRecipes[0], 1, null);
-        } catch {}
-      }
+      try {
+        await craftBrain.craft(bot, 'furnace', 1, { silent: true });
+      } catch {}
     }
 
     const furnaceTarget = furnaceNearby || hasNearbyBlock(bot, 'furnace', 8);
@@ -376,13 +363,9 @@ async function ensureGlassPanes(bot, needed) {
 
   if (glassBlocks <= 0) return false;
 
-  const paneId = bot.registry.itemsByName['glass_pane']?.id;
-  const recipes = bot.recipesFor(paneId, null, 1, null);
-  if (!recipes.length) return false;
-
   try {
     const batches = Math.max(1, Math.ceil(missingPanes / 16));
-    await bot.craft(recipes[0], batches, null);
+    await craftBrain.craft(bot, 'glass_pane', batches, { silent: true });
   } catch (err) {
     console.log(`builder craft panes failed: ${err.message}`);
   }
@@ -393,30 +376,21 @@ async function ensureGlassPanes(bot, needed) {
 async function ensureOptionalInterior(bot) {
   const tableNearby = hasNearbyBlock(bot, 'crafting_table', 12);
   if (!tableNearby && countInventory(bot, 'crafting_table') === 0 && countAny(bot, PLANK_TYPES) >= 4) {
-    const recipes = bot.recipesFor(bot.registry.itemsByName['crafting_table']?.id, null, 1, null);
-    if (recipes.length) {
-      try {
-        await bot.craft(recipes[0], 1, null);
-      } catch {}
-    }
+    try {
+      await craftBrain.craft(bot, 'crafting_table', 1, { silent: true });
+    } catch {}
   }
 
   if (countInventory(bot, 'furnace') === 0 && countInventory(bot, 'cobblestone') >= 8) {
-    const recipes = bot.recipesFor(bot.registry.itemsByName['furnace']?.id, null, 1, null);
-    if (recipes.length) {
-      try {
-        await bot.craft(recipes[0], 1, null);
-      } catch {}
-    }
+    try {
+      await craftBrain.craft(bot, 'furnace', 1, { silent: true });
+    } catch {}
   }
 
   if (countInventory(bot, 'chest') === 0 && countAny(bot, PLANK_TYPES) >= 8) {
-    const recipes = bot.recipesFor(bot.registry.itemsByName['chest']?.id, null, 1, null);
-    if (recipes.length) {
-      try {
-        await bot.craft(recipes[0], 1, null);
-      } catch {}
-    }
+    try {
+      await craftBrain.craft(bot, 'chest', 1, { silent: true });
+    } catch {}
   }
 }
 
@@ -492,12 +466,9 @@ async function finalizeSpecialStructure(bot, blueprint, action, origin) {
 
   if (blueprint.kind === 'cooking') {
     if (countInventory(bot, 'furnace') === 0 && countInventory(bot, 'cobblestone') >= 16) {
-      const recipes = bot.recipesFor(bot.registry.itemsByName['furnace']?.id, null, 1, null);
-      if (recipes.length) {
-        try {
-          await bot.craft(recipes[0], 2, null);
-        } catch {}
-      }
+      try {
+        await craftBrain.craft(bot, 'furnace', 2, { silent: true });
+      } catch {}
     }
     return;
   }
@@ -585,6 +556,11 @@ function register(bot, goals) {
           `${result.failed > 0 ? `, ${result.failed} failed` : ''}` +
           `${result.skippedOptional > 0 ? `, ${result.skippedOptional} optional skipped` : ''}.`
         );
+
+        try {
+          const memory = require('../brain/memory');
+          await memory.rememberLocation(blueprint.name || 'Structure', origin, `Built ${blueprint.name} facing ${facing}`);
+        } catch {}
       },
 
       validate_build: async (action) => {

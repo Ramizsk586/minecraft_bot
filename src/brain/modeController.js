@@ -6,6 +6,7 @@ class ModeController {
     this.bot = bot;
     this.modes = [];
     this.modesInterval = null;
+    this.isExecuting = false;
   }
 
   /**
@@ -30,41 +31,46 @@ class ModeController {
     if (this.modesInterval) clearInterval(this.modesInterval);
 
     this.modesInterval = setInterval(async () => {
-      if (!this.bot || !this.bot.entity) return;
+      if (!this.bot || !this.bot.entity || this.isExecuting) return;
+      this.isExecuting = true;
 
-      for (const mode of this.modes) {
-        if (!mode.enabled) continue;
+      try {
+        for (const mode of this.modes) {
+          if (!mode.enabled) continue;
 
-        try {
-          const trigger = await mode.shouldTrigger(this.bot);
-          if (trigger) {
-            // Handle preemption interruptions
-            if (mode.interrupts === 'all') {
-              const coder = require('../actions/coder');
-              await coder.stop(this.bot);
-            }
+          try {
+            const trigger = await mode.shouldTrigger(this.bot);
+            if (trigger) {
+              // Handle preemption interruptions
+              if (mode.interrupts === 'all') {
+                const coder = require('../actions/coder');
+                await coder.stop(this.bot);
+              }
 
-            // Signal cortex via locks to prevent interference
-            if (mode.cortexLockName) {
-              const cortex = require('./cortex');
-              cortex.signalExternalAction(mode.cortexLockName, mode.priority, 10000);
-            }
-
-            await mode.execute(this.bot);
-            break; // Higher priority mode took action, skip remaining modes
-          } else {
-            // Clean up lock if the mode trigger conditions have cleared
-            if (mode.cortexLockName) {
-              const hasPvpTarget = this.bot.pvp && this.bot.pvp.target;
-              if (!hasPvpTarget) {
+              // Signal cortex via locks to prevent interference
+              if (mode.cortexLockName) {
                 const cortex = require('./cortex');
-                cortex.releaseExternalAction(mode.cortexLockName);
+                cortex.signalExternalAction(mode.cortexLockName, mode.priority, 10000);
+              }
+
+              await mode.execute(this.bot);
+              break; // Higher priority mode took action, skip remaining modes
+            } else {
+              // Clean up lock if the mode trigger conditions have cleared
+              if (mode.cortexLockName) {
+                const hasPvpTarget = this.bot.pvp && this.bot.pvp.target;
+                if (!hasPvpTarget) {
+                  const cortex = require('./cortex');
+                  cortex.releaseExternalAction(mode.cortexLockName);
+                }
               }
             }
+          } catch (err) {
+            console.error(`[ModeController] Error running mode "${mode.name}":`, err.message);
           }
-        } catch (err) {
-          console.error(`[ModeController] Error running mode "${mode.name}":`, err.message);
         }
+      } finally {
+        this.isExecuting = false;
       }
     }, 500);
   }

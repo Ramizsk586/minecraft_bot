@@ -57,6 +57,73 @@ function ensureState(bot) {
   return bot._mineBrainState;
 }
 
+const MOB_LETHALITY = {
+  warden: 35,
+  wither: 30,
+  ender_dragon: 30,
+  ravager: 15,
+  creeper: 14,
+  evoker: 12,
+  elder_guardian: 12,
+  witch: 10,
+  blaze: 9,
+  cave_spider: 8,
+  piglin_brute: 12,
+  stray: 7,
+  skeleton: 6,
+  drowned: 6,
+  phantom: 6,
+  spider: 5,
+  zombie: 4,
+  husk: 4,
+  slime: 3,
+  magma_cube: 4,
+  silverfish: 2,
+};
+
+function calculateBotCombatPower(bot) {
+  const health = bot.health || 20;
+  
+  let armorPoints = 0;
+  let toughness = 0;
+  const armorSlots = [5, 6, 7, 8]; // helmet, chestplate, leggings, boots
+  const armorPieceMap = {
+    // helmet, chestplate, leggings, boots
+    leather:   [1, 3, 2, 1],
+    golden:    [2, 5, 3, 1],
+    chainmail: [2, 5, 4, 1],
+    iron:      [2, 6, 5, 2],
+    diamond:   [3, 8, 6, 3],
+    netherite: [3, 8, 6, 3],
+  };
+
+  armorSlots.forEach((slot, idx) => {
+    const item = bot.inventory.slots[slot];
+    if (!item) return;
+    for (const [tier, ptsArray] of Object.entries(armorPieceMap)) {
+      if (item.name.startsWith(tier)) {
+        armorPoints += ptsArray[idx] || 0;
+        if (tier === 'diamond') toughness += 2;
+        if (tier === 'netherite') toughness += 3;
+        break;
+      }
+    }
+  });
+
+  // Official Minecraft 1.20+ Damage Reduction formula against standard mob strike (D = 8)
+  const incomingDamage = 8;
+  const effectiveDef = Math.min(20, Math.max(armorPoints / 5, armorPoints - (incomingDamage / (2 + (toughness / 4)))));
+  const damageRatio = Math.max(0.2, 1 - (effectiveDef / 25));
+
+  const hasShield = bot.inventory.slots[45]?.name === 'shield' || bot.inventory.items().some(i => i.name === 'shield');
+  const effectiveHP = (health / damageRatio) * (hasShield ? 1.4 : 1.0);
+
+  const bestWeapon = attackBrain.pickBestWeapon(bot);
+  const weaponScore = bestWeapon ? bestWeapon.score : 3.0;
+
+  return Math.round(effectiveHP * Math.sqrt(weaponScore));
+}
+
 function countHostiles(bot, options = {}) {
   const owner = options.owner?.toLowerCase();
 
@@ -73,41 +140,67 @@ function countHostiles(bot, options = {}) {
 
 function scoreThreat(bot, entity) {
   const distance = bot.entity.position.distanceTo(entity.position);
-  const base = entity.type === 'player' ? 4 : libraryData.getMobThreat(entity.name || '', 1);
-  const distanceBonus = distance <= 3 ? 3 : distance <= 6 ? 2 : distance <= 10 ? 1 : 0;
-  const verticalPenalty = Math.abs(entity.position.y - bot.entity.position.y) > 3 ? 1 : 0;
-  return Math.max(0, base + distanceBonus - verticalPenalty);
+  const mobName = (entity.name || '').toLowerCase();
+  
+  let baseLethality = entity.type === 'player' ? 10 : (MOB_LETHALITY[mobName] || (libraryData.getMobThreat(mobName, 3) * 2));
+  
+  if (mobName === 'creeper' && distance <= 4.0) {
+    baseLethality += 14;
+  }
+
+  const distanceFactor = distance <= 3 ? 1.5 : distance <= 6 ? 1.2 : distance <= 10 ? 0.9 : 0.6;
+  const verticalPenalty = Math.abs(entity.position.y - bot.entity.position.y) > 3 ? 0.7 : 1.0;
+  
+  return Math.max(1, baseLethality * distanceFactor * verticalPenalty);
 }
 
 function scanThreatLevel(bot, options = {}) {
   const hostiles = countHostiles(bot, options)
-    .map(entity => ({
-      entity,
-      name: attackBrain.describeEntity(entity),
-      distance: bot.entity.position.distanceTo(entity.position),
-      score: scoreThreat(bot, entity),
-    }))
-    .filter(entry => entry.distance <= 18)
+    .map(entity => {
+      const distance = bot.entity.position.distanceTo(entity.position);
+      const score = scoreThreat(bot, entity);
+      return {
+        entity,
+        name: attackBrain.describeEntity(entity),
+        distance,
+        score,
+        isCreeper: (entity.name || '').toLowerCase() === 'creeper',
+      };
+    })
+    .filter(entry => entry.distance <= 20)
     .sort((a, b) => b.score - a.score);
 
-  const totalScore = hostiles.reduce((sum, entry) => sum + entry.score, 0);
+  const totalThreat = hostiles.reduce((sum, entry) => sum + entry.score, 0);
   const closeThreats = hostiles.filter(entry => entry.distance <= 6).length;
+  const creeperDanger = hostiles.some(entry => entry.isCreeper && entry.distance <= 4.0);
+
+  const botPower = calculateBotCombatPower(bot);
+  const winProbability = Number((botPower / (botPower + (totalThreat * 3.5) + 0.1)).toFixed(2));
 
   let level = 'none';
-  if (totalScore >= 12 || closeThreats >= 3 || bot.health <= 8) {
+  if (creeperDanger || winProbability < 0.35 || totalThreat >= 20 || bot.health <= 6) {
     level = 'high';
-  } else if (totalScore >= 6 || closeThreats >= 2) {
+  } else if (winProbability < 0.60 || totalThreat >= 8 || closeThreats >= 2) {
     level = 'medium';
-  } else if (totalScore > 0) {
+  } else if (totalThreat > 0) {
     level = 'low';
   }
 
+  const shouldFight = hostiles.length > 0 && winProbability >= 0.50 && bot.health > 5 && !creeperDanger;
+  const shouldFlee = creeperDanger || winProbability < 0.40 || bot.health <= 6;
+
   return {
     level,
-    totalScore,
+    totalScore: Math.round(totalThreat),
     closeThreats,
     hostiles,
     primaryThreat: hostiles[0]?.entity || null,
+    botPower,
+    enemyThreat: Math.round(totalThreat),
+    winProbability,
+    shouldFight,
+    shouldFlee,
+    creeperDanger,
   };
 }
 

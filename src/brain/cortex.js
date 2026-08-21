@@ -308,14 +308,19 @@ async function handleStarterBuildOrCraft() {
 
   announce('starter_build', 'Enough starter materials collected. Beginning base setup.', 30000);
   const pos = _bot.entity.position.floored();
+  const buildPos = { x: pos.x + 2, y: pos.y, z: pos.z + 2 };
   await _bot.executeAction({
     action: 'build_house',
     blueprint: 'home',
-    x: pos.x + 2,
-    y: pos.y,
-    z: pos.z + 2,
+    x: buildPos.x,
+    y: buildPos.y,
+    z: buildPos.z,
     facing: 'south',
   });
+  try {
+    const memory = require('./memory');
+    await memory.rememberLocation('Starter Base', buildPos, 'Autonomous starter home base');
+  } catch {}
   return true;
 }
 
@@ -735,17 +740,16 @@ function assessSituation() {
   const food   = _bot.food   || 20;
 
   const threatReport = mineBrain.scanThreatLevel(_bot, _options);
-  const threatMax = 20; // Normalizing factor
-  const threatNorm = Math.min(threatReport.totalScore / threatMax, 1);
+  const winProb      = threatReport.winProbability ?? 1.0;
+  const threatFactor = winProb;
 
   const healthFactor      = (health / 20);
   const hungerFactor      = (food / 20);
   const armorFactor       = getArmorScore();
   const weaponFactor      = getWeaponScore();
-  const threatFactor      = 1 - threatNorm;
   const environmentFactor = getEnvironmentScore();
 
-  const survivalScore = Math.round(
+  let survivalScore = Math.round(
     healthFactor      * WEIGHTS.health +
     hungerFactor      * WEIGHTS.hunger +
     armorFactor       * WEIGHTS.armor +
@@ -753,6 +757,10 @@ function assessSituation() {
     threatFactor      * WEIGHTS.threat +
     environmentFactor * WEIGHTS.environment
   );
+
+  if (threatReport.creeperDanger) {
+    survivalScore = Math.min(survivalScore, 20);
+  }
 
   // Biome detection — use the new biom/ plan system
   const biomePlan     = biom.getCurrentBiomePlan(_bot);
@@ -871,14 +879,27 @@ function selectAction(situation) {
     });
   }
 
-  // ── 2. Flee — health critical AND hostile mob close ──
-  if (health <= 6 && threatReport.closeThreats > 0) {
+  // ── 1.5 Creeper Blast Emergency ──
+  if (threatReport.creeperDanger && threatReport.primaryThreat) {
+    actions.push({
+      name: 'creeper_evac',
+      priority: PRIORITIES.flee + 5,
+      maxDuration: 6000,
+      execute: async () => {
+        announce('creeper_evac', '⚠️ Creeper blast danger! Backpedaling and raising shield!', 5000);
+        await attackBrain.evacuateCreeperBlast(_bot, threatReport.primaryThreat);
+      },
+    });
+  }
+
+  // ── 2. Flee — threat level high / win probability low / critical health ──
+  if (threatReport.shouldFlee) {
     actions.push({
       name: 'flee_and_eat',
       priority: PRIORITIES.flee,
       maxDuration: 8000,
       execute: async () => {
-        announce('flee', `⚠️ Critical health (${health}/20)! Fleeing!`, 8000);
+        announce('flee', `⚠️ High danger! Win Prob: ${Math.round((threatReport.winProbability || 0) * 100)}%, HP: ${health}/20. Retreating!`, 8000);
         await mineBrain.retreatFromThreats(_bot, _options);
         if (hasFood) {
           await eatBrain.eat(_bot, { silent: true, force: true });
@@ -887,9 +908,9 @@ function selectAction(situation) {
     });
   }
 
-  // ── 3. Counter-attack — hostile mob is attacking us ──
-  if (threatReport.level !== 'none' && threatReport.primaryThreat && health > 4) {
-    const combatPriority = threatReport.level === 'high'
+  // ── 3. Combat / Kill enemy — Win probability high & clear target ──
+  if (threatReport.primaryThreat && (threatReport.shouldFight || threatReport.level !== 'none') && health > 4 && !threatReport.creeperDanger) {
+    const combatPriority = threatReport.shouldFlee
       ? PRIORITIES.flee - 1
       : PRIORITIES.combat;
 
@@ -899,7 +920,7 @@ function selectAction(situation) {
       maxDuration: 15000,
       execute: async () => {
         try { await craftBrain.ensureWeapon(_bot); } catch {}
-        if (threatReport.level === 'high' && health <= 8) {
+        if (threatReport.shouldFlee) {
           await mineBrain.retreatFromThreats(_bot, threatReport);
           if (_bot.food <= 18) {
             await eatBrain.eat(_bot, { silent: true, force: true, threatLevel: threatReport.level });
@@ -1520,48 +1541,87 @@ async function handleToolProgression() {
 
 function canUpgradeTools() {
   const pickaxe = _bot.inventory.items().find(i => i?.name?.endsWith('_pickaxe'));
-  if (!pickaxe) return false;
+  if (!pickaxe) return true;
   const name = pickaxe.name || '';
-  if (!name) return false;
 
-  // Already at iron or better
-  if (name.includes('iron') || name.includes('diamond') || name.includes('netherite')) return false;
+  const rawIron      = craftBrain.countItem(_bot, 'raw_iron') + craftBrain.countItem(_bot, 'iron_ore') + craftBrain.countItem(_bot, 'deepslate_iron_ore');
+  const ironIngots   = craftBrain.countItem(_bot, 'iron_ingot');
+  const diamonds     = craftBrain.countItem(_bot, 'diamond');
+  const netherite    = craftBrain.countItem(_bot, 'netherite_ingot');
+  const cobble       = craftBrain.countAnyOf(_bot, biom.getProgressionBlocks(_bot));
 
-  const cobble   = craftBrain.countItem(_bot, 'cobblestone');
-  const rawIron  = craftBrain.countItem(_bot, 'raw_iron') + craftBrain.countItem(_bot, 'iron_ore');
-  const ironIngots = craftBrain.countItem(_bot, 'iron_ingot');
+  if (name === 'wooden_pickaxe' && cobble >= 3) return true;
 
-  // Stone pickaxe but no iron yet → mine for it
-  if (name === 'stone_pickaxe' && rawIron < 5 && ironIngots < 3) return true;
-  // Have raw iron → smelt it
-  if (rawIron >= 3 && ironIngots < 3 && !_state.smeltingActive) return true;
-  // Have iron ingots → craft iron tools
-  if (ironIngots >= 3) return true;
+  if (name === 'stone_pickaxe') {
+    if (rawIron < 3 && ironIngots < 3 && diamonds < 3) return true;
+    if (rawIron >= 3 && ironIngots < 3 && !_state.smeltingActive) return true;
+    if (ironIngots >= 3 || diamonds >= 3) return true;
+  }
+
+  if (name === 'iron_pickaxe') {
+    if (diamonds >= 3) return true;
+    const deepslateIron = craftBrain.countItem(_bot, 'deepslate_iron_ore');
+    if (deepslateIron > 0 && !_state.smeltingActive) return true;
+  }
+
+  if (name === 'diamond_pickaxe') {
+    if (netherite >= 1 && craftBrain.countItem(_bot, 'netherite_upgrade_smithing_template') >= 1) return true;
+  }
 
   return false;
 }
 
 async function handleToolUpgrade() {
-  const pickaxeName = _bot.inventory.items().find(i => i.name.endsWith('_pickaxe'))?.name;
-  const rawIron     = craftBrain.countItem(_bot, 'raw_iron') + craftBrain.countItem(_bot, 'iron_ore');
+  const pickaxe = _bot.inventory.items().find(i => i?.name?.endsWith('_pickaxe'));
+  const pickaxeName = pickaxe ? pickaxe.name : '';
+  const rawIron     = craftBrain.countItem(_bot, 'raw_iron') + craftBrain.countItem(_bot, 'iron_ore') + craftBrain.countItem(_bot, 'deepslate_iron_ore');
   const ironIngots  = craftBrain.countItem(_bot, 'iron_ingot');
-  const coalCount   = craftBrain.countItem(_bot, 'coal');
+  const coalCount   = craftBrain.countItem(_bot, 'coal') + craftBrain.countItem(_bot, 'charcoal');
+  const diamonds    = craftBrain.countItem(_bot, 'diamond');
 
-  // Mine coal/iron
-  if (pickaxeName === 'stone_pickaxe' && rawIron < 5 && ironIngots < 3) {
-    if (coalCount < 3) {
-      announce('upgrade', 'Searching for coal...', 20000);
+  // Upgrade Wooden -> Stone
+  if (pickaxeName === 'wooden_pickaxe' || !pickaxeName) {
+    const cobble = craftBrain.countAnyOf(_bot, biom.getProgressionBlocks(_bot));
+    if (cobble >= 3) {
+      announce('upgrade', 'Upgrading to stone pickaxe!', 15000);
+      await skills.craftItem(_bot, 'stone_pickaxe', 1);
+      if (cobble >= 6) await skills.craftItem(_bot, 'stone_sword', 1);
+      if (cobble >= 9) await skills.craftItem(_bot, 'stone_axe', 1);
+      return;
+    }
+  }
+
+  // Diamond Upgrade (Iron -> Diamond)
+  if (diamonds >= 3 && (pickaxeName === 'iron_pickaxe' || pickaxeName === 'stone_pickaxe')) {
+    announce('upgrade', '💎 Upgrading to Diamond Pickaxe!', 20000);
+    await skills.craftItem(_bot, 'diamond_pickaxe', 1);
+    if (diamonds >= 5) {
+      await skills.craftItem(_bot, 'diamond_sword', 1);
+    }
+    if (diamonds >= 8) {
+      await skills.craftItem(_bot, 'diamond_axe', 1);
+    }
+    return;
+  }
+
+  // Mine coal/iron for Iron Upgrade
+  if (pickaxeName === 'stone_pickaxe' && rawIron < 3 && ironIngots < 3 && diamonds < 3) {
+    if (coalCount < 2) {
+      announce('upgrade', 'Searching for coal ore...', 20000);
       await skills.mineBlock(_bot, 'coal_ore', 4);
     } else {
       announce('upgrade', 'Searching for iron ore...', 20000);
-      await skills.mineBlock(_bot, 'iron_ore', 4);
+      const res = await skills.mineBlock(_bot, 'iron_ore', 4);
+      if (!res?.success) {
+        await skills.mineBlock(_bot, 'deepslate_iron_ore', 4);
+      }
     }
     return;
   }
 
   // Smelt iron
   if (rawIron >= 3 && ironIngots < 3 && !_state.smeltingActive) {
-    announce('upgrade', 'Smelting iron...', 15000);
+    announce('upgrade', 'Smelting raw iron for tools...', 15000);
     try {
       const result = await cookController.smeltBestOre(_bot);
       if (result.success) {
@@ -1579,11 +1639,14 @@ async function handleToolUpgrade() {
   }
 
   // Craft iron tools
-  if (ironIngots >= 3) {
-    announce('upgrade', 'Upgrading to iron pickaxe!', 15000);
+  if (ironIngots >= 3 && pickaxeName !== 'iron_pickaxe' && pickaxeName !== 'diamond_pickaxe') {
+    announce('upgrade', 'Upgrading to Iron Pickaxe!', 15000);
     await skills.craftItem(_bot, 'iron_pickaxe', 1);
     if (ironIngots >= 5) {
       await skills.craftItem(_bot, 'iron_sword', 1);
+    }
+    if (ironIngots >= 8) {
+      await skills.craftItem(_bot, 'iron_axe', 1);
     }
   }
 }
@@ -1910,12 +1973,7 @@ function start(bot, options = {}) {
   };
   bot.on('death', _state._onDeath);
 
-  // Start quickly after spawn, then continue on the normal tick loop.
-  setTimeout(() => {
-    if (_running) {
-      cortexTick().catch(err => warn(`Initial tick error: ${err.message}`));
-    }
-  }, 1000);
+  // Start the tick loop cleanly
   scheduleNextTick();
   log('Cortex started — unified brain loop active.');
 }

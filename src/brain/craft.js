@@ -1131,7 +1131,7 @@ async function ensureArmor(bot) {
 /**
  * Show what materials are missing for a recipe.
  */
-function showMissingMaterials(bot, itemName, count = 1) {
+function showMissingMaterials(bot, itemName, count = 1, options = {}) {
   let recipe = RECIPES[itemName];
   let tier = null;
 
@@ -1184,9 +1184,11 @@ function showMissingMaterials(bot, itemName, count = 1) {
     }
   }
 
-  if (missing.length > 0) {
+  if (missing.length > 0 && !options.silent && typeof bot.chat === 'function') {
     bot.chat(`Missing: ${missing.join(' | ')}`);
   }
+
+  return missing;
 }
 
 /**

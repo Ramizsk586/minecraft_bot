@@ -104,6 +104,7 @@ function getRecipe(itemName) {
             }
           }
           return {
+            item: normalized,
             count: r.result.count,
             table: r.requiresTable || false,
             ingredients: Object.entries(ingredientsMap).map(([name, count]) => ({ item: name, count }))
@@ -114,7 +115,41 @@ function getRecipe(itemName) {
       }
     }
   }
-  return craftRecipes[normalized] || null;
+
+  // Check static recipe definitions from craftRecipes (craft.json)
+  if (craftRecipes[normalized]) {
+    const r = craftRecipes[normalized];
+    return {
+      item: normalized,
+      count: r.count || 1,
+      table: !!r.table,
+      ingredients: r.ingredients || [],
+    };
+  }
+
+  // Check craftBrain recipes
+  const craftBrain = require('../brain/craft');
+  const craftName = craftBrain.normalizeCraftName ? craftBrain.normalizeCraftName(normalized) : normalized;
+  let recipe = craftBrain.RECIPES[craftName] || craftBrain.RECIPES[`_${craftName}`];
+
+  if (recipe) {
+    const ingredients = [];
+    if (recipe.cost) {
+      for (const [k, v] of Object.entries(recipe.cost)) {
+        const ingItem = k.replace(/^_/, '');
+        ingredients.push({ item: ingItem, count: v });
+      }
+    }
+    return {
+      item: normalized,
+      count: recipe.output || 1,
+      table: !!recipe.needsTable,
+      ingredients,
+      description: recipe.description || null,
+    };
+  }
+
+  return null;
 }
 
 function isHostileMob(mobName) {

@@ -2,7 +2,7 @@ export interface BlockDropMap {
   [blockName: string]: string;
 }
 
-import * as blockDropMapJson from './blockDropMap.json';
+import * as blockDropMapJson from './irems/blockDropMap.json';
 
 export const blockDropMap: BlockDropMap = blockDropMapJson as any;
 

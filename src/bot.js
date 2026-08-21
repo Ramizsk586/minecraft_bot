@@ -15,7 +15,8 @@ const librarySkills = require('./library/skills');
 const libraryWorld = require('./library/world');
 const libraryData = require('./library/data');
 const libraryCalc = require('./library/modules/calc');
-const { resolveItemName } = require('./library/modules/itemNameResolver');
+const itemNameResolver = require('./library/modules/itemNameResolver');
+const { resolveItemName } = itemNameResolver;
 const miningRules = require('./brain/miningRules');
 const {
   startDashboardServer,
@@ -339,7 +340,7 @@ function createBot() {
     // Initialize the brain (auto-eat, instant command handling, autonomous survival)
     libraryData.init?.(bot);
     miningRules.init?.(bot);
-    resolveItemName.init?.(bot);
+    itemNameResolver.init?.(bot);
     brain.init(bot, { owner: config.owner });
 
     // Dynamic upgrades initialization
@@ -792,11 +793,30 @@ async function askAI(username, userMessage) {
     global.conversationHistory = global.conversationHistory.slice(-20);
   }
 
-  // Retrieve memories
-  const relevantMemories = await memory.searchRelevant(userMessage, 5);
-  const memoriesText = relevantMemories.length > 0
-    ? relevantMemories.map(r => `[${r.shortId}] ${r.text}`).join('\n')
+  // Retrieve memories with category sensitivity
+  const isLocationQuery = /where|location|coords|coordinate|base|home|shelter|house|find|waypoint/i.test(userMessage);
+  let relevantMemories = await memory.searchRelevant(userMessage, 5, {
+    category: isLocationQuery ? 'location' : null
+  });
+  if (relevantMemories.length === 0 && isLocationQuery) {
+    relevantMemories = await memory.searchRelevant(userMessage, 5);
+  }
+  let memoriesText = relevantMemories.length > 0
+    ? relevantMemories.map(r => `[${r.shortId}] (${r.category}) ${r.text}`).join('\n')
     : 'None';
+
+  const isCraftingQuery = /craft|recipe|make|build|ingredient|how to/i.test(userMessage);
+  if (isCraftingQuery) {
+    const data = require('./library/data');
+    const matchedItem = userMessage.match(/(?:craft|make|recipe for|recipe|build)\s+(?:a\s+|an\s+)?([a-z0-9_\s]+)/i);
+    if (matchedItem) {
+      const itemQuery = matchedItem[1].trim();
+      const rec = data.getRecipe(itemQuery);
+      if (rec) {
+        memoriesText += `\n\n[OFFICIAL RECIPE KNOWLEDGE FOR ${rec.item.toUpperCase()}]\nRequires Crafting Table: ${rec.table ? 'YES (3x3 grid)' : 'NO (2x2 grid)'}\nYield: ${rec.count}\nIngredients: ${rec.ingredients.map(i => `${i.item} x${i.count}`).join(', ')}`;
+      }
+    }
+  }
 
   let raw = '';
 

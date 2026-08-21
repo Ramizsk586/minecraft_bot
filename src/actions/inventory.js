@@ -313,7 +313,7 @@ function register(bot, goals) {
             await sleep(200);
 
             // If there's a remainder on cursor (target was nearly full), put it back
-            if (bot.inventory.selectedItem) {
+            if (bot.inventory.carried || bot.currentWindow?.carried) {
               await bot.clickWindow(source.slot, 0, 0);
               await sleep(200);
             }

@@ -500,13 +500,13 @@ function register(bot, goals) {
 
               // Determine raw item name
               const rawMapping = {
-                cooked_beef: 'beef',
-                cooked_porkchop: 'porkchop',
-                cooked_mutton: 'mutton',
-                cooked_chicken: 'chicken',
-                cooked_rabbit: 'rabbit',
-                cooked_salmon: 'salmon',
-                cooked_cod: 'cod',
+                cooked_beef: 'raw_beef',
+                cooked_porkchop: 'raw_porkchop',
+                cooked_mutton: 'raw_mutton',
+                cooked_chicken: 'raw_chicken',
+                cooked_rabbit: 'raw_rabbit',
+                cooked_salmon: 'raw_salmon',
+                cooked_cod: 'raw_cod',
                 baked_potato: 'potato',
                 dried_kelp: 'kelp',
               };

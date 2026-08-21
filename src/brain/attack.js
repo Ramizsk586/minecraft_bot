@@ -438,10 +438,52 @@ function canUseRanged(bot, weaponData, distance) {
   return true;
 }
 
+function predictTargetPosition(target, leadTimeSeconds = 0.25) {
+  if (!target || !target.position) return null;
+  const basePos = target.position.offset(0, 1.0, 0);
+  if (!target.velocity) return basePos;
+
+  const vx = target.velocity.x || 0;
+  const vy = target.velocity.y || 0;
+  const vz = target.velocity.z || 0;
+
+  return basePos.offset(
+    vx * 20 * leadTimeSeconds,
+    vy * 20 * leadTimeSeconds,
+    vz * 20 * leadTimeSeconds
+  );
+}
+
+async function evacuateCreeperBlast(bot, creeperEntity) {
+  if (!creeperEntity || !creeperEntity.position) return false;
+
+  try {
+    await bot.lookAt(creeperEntity.position.offset(0, 1.2, 0), true);
+  } catch {}
+
+  const shield = bot.inventory.items().find(i => i.name === 'shield');
+  if (shield) {
+    try { await bot.equip(shield, 'off-hand'); } catch {}
+    try { bot.activateItem?.(); } catch {}
+  }
+
+  bot.setControlState('back', true);
+  bot.setControlState('sprint', false);
+  bot.setControlState('jump', true);
+
+  await sleep(850);
+
+  bot.setControlState('back', false);
+  bot.setControlState('jump', false);
+  try { bot.deactivateItem?.(); } catch {}
+  return true;
+}
+
 async function fireRanged(bot, target, weaponData) {
   setShieldBlocking(bot, false);
+  const targetPos = predictTargetPosition(target, 0.4) || target.position.offset(0, 1.3, 0);
   try {
-    await bot.lookAt(target.position.offset(0, 1.3, 0), true);
+    await bot.lookAt(targetPos, true);
   } catch {}
 
   bot.activateItem();
@@ -457,8 +499,9 @@ async function strikeMelee(bot, target, weapon = null) {
   }
 
   setShieldBlocking(bot, false);
+  const targetPos = predictTargetPosition(target, 0.2) || target.position.offset(0, 1.0, 0);
   try {
-    await bot.lookAt(target.position.offset(0, 1.0, 0), true);
+    await bot.lookAt(targetPos, true);
   } catch {}
 
   bot.attack(target);
@@ -719,4 +762,6 @@ module.exports = {
   isAttackableEntity,
   describeEntity,
   findNearbyHostile,
+  predictTargetPosition,
+  evacuateCreeperBlast,
 };

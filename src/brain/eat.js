@@ -174,23 +174,32 @@ function calculateEfficiency(foodName, deficit, currentFood) {
  */
 function rankFoods(bot) {
   const currentFood = bot.food;
+  const health = bot.health || 20;
   const deficit = 20 - currentFood;
 
-  if (deficit <= 0) return []; // already full
+  const isHealingNeeded = health < 20;
+  const effectiveDeficit = isHealingNeeded ? Math.max(deficit, 4) : deficit;
+
+  if (effectiveDeficit <= 0 && !isHealingNeeded) return [];
 
   const items = bot.inventory.items();
   const ranked = [];
 
   for (const item of items) {
     const data = FOOD_DB[item.name];
-    if (!data) continue; // not food
+    if (!data) continue;
 
-    const score = calculateEfficiency(item.name, deficit, currentFood);
+    let score = calculateEfficiency(item.name, effectiveDeficit, currentFood);
     if (score <= 0) continue;
 
-    // Build a human-readable reason
+    if (isHealingNeeded && data.saturation >= 8.0) {
+      score *= 1.4;
+    }
+
     let reason;
-    if (data.hunger === deficit) {
+    if (isHealingNeeded && currentFood >= 16) {
+      reason = `boosts saturation (+${data.saturation}) for fast healing (HP ${health}/20)`;
+    } else if (data.hunger === deficit) {
       reason = `exactly fills ${deficit} hunger`;
     } else if (data.hunger < deficit) {
       reason = `restores ${data.hunger}/${deficit} hunger needed`;

@@ -36,6 +36,20 @@ const SKILL_HANDLERS = {
     const itemName = params.itemName || params.item || '';
     return data.getRecipe(itemName);
   },
+  getCraftTree: async (bot, params) => {
+    const itemName = params.itemName || params.item || '';
+    const count = params.count || 1;
+    const craftBrain = require('../brain/craft');
+    const normalized = craftBrain.normalizeCraftName ? craftBrain.normalizeCraftName(itemName) : itemName;
+    const steps = craftBrain.resolveDependencies(bot, normalized, count);
+    return {
+      target: normalized,
+      count,
+      canCraft: !!steps,
+      steps: steps || [],
+      missing: steps ? [] : craftBrain.showMissingMaterials(bot, normalized, count)
+    };
+  },
   getBuild: async (_bot, params) => {
     const buildName = params.buildName || params.blueprint || params.name || '';
     return data.getBuild(buildName);
