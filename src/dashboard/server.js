@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const fs = require('fs');
+const memoryBank = require('../brain/memory');
 
 let serverStarted = false;
 let botInstance = null;
@@ -416,6 +417,103 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
     } catch (err) {
       console.error('[Persona Process Error]', err);
       return res.status(500).json({ error: err.message || 'Failed to process persona prompt.' });
+    }
+  });
+
+  // ── Knowledge / Memory API ─────────────────────────────────────────────
+  app.get('/api/knowledge', (req, res) => {
+    try {
+      const mapPath = path.join(__dirname, '../../memory_db/memory_map.json');
+      const indexDir = path.join(__dirname, '../../memory_db/index');
+      if (!fs.existsSync(mapPath)) {
+        return res.json({ memories: [], total: 0 });
+      }
+      const mapData = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+      const shortIdMap = mapData.shortIdMap || {};
+      // Invert the map: fullId -> shortId
+      const invertedMap = {};
+      for (const [fullId, shortId] of Object.entries(shortIdMap)) {
+        invertedMap[fullId] = shortId;
+      }
+      // Read the vectra index data.json which stores all items
+      const dataFile = path.join(indexDir, 'data.json');
+      if (!fs.existsSync(dataFile)) {
+        return res.json({ memories: [], total: 0 });
+      }
+      const indexData = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+      const items = Array.isArray(indexData) ? indexData : (indexData.items || []);
+      const memories = items.map(item => ({
+        id: item.id,
+        shortId: invertedMap[item.id] || item.id,
+        text: item.metadata?.text || '',
+        category: item.metadata?.category || 'general',
+        importance: item.metadata?.importance || 1,
+        coords: item.metadata?.coords || null,
+        createdAt: item.metadata?.createdAt || null,
+        updatedAt: item.metadata?.updatedAt || null,
+      })).filter(m => m.text).reverse();
+      res.json({ memories, total: memories.length });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.delete('/api/knowledge/:shortId', async (req, res) => {
+    try {
+      const { shortId } = req.params;
+      const mapPath = path.join(__dirname, '../../memory_db/memory_map.json');
+      if (!fs.existsSync(mapPath)) {
+        return res.status(404).json({ error: 'Memory map not found' });
+      }
+      const mapData = JSON.parse(fs.readFileSync(mapPath, 'utf8'));
+      const shortIdMap = mapData.shortIdMap || {};
+      // Find the full vectra UUID for this shortId
+      let fullId = null;
+      for (const [fId, sId] of Object.entries(shortIdMap)) {
+        if (sId === shortId) { fullId = fId; break; }
+      }
+      if (!fullId) {
+        return res.status(404).json({ error: `Memory ${shortId} not found` });
+      }
+      // Remove from shortIdMap
+      delete shortIdMap[fullId];
+      mapData.shortIdMap = shortIdMap;
+      fs.writeFileSync(mapPath, JSON.stringify(mapData, null, 2), 'utf8');
+      // Remove from vectra data.json
+      const dataFile = path.join(__dirname, '../../memory_db/index/data.json');
+      if (fs.existsSync(dataFile)) {
+        const indexData = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+        const items = Array.isArray(indexData) ? indexData : (indexData.items || []);
+        const filtered = items.filter(item => item.id !== fullId);
+        if (Array.isArray(indexData)) {
+          fs.writeFileSync(dataFile, JSON.stringify(filtered, null, 2), 'utf8');
+        } else {
+          fs.writeFileSync(dataFile, JSON.stringify({ ...indexData, items: filtered }, null, 2), 'utf8');
+        }
+      }
+      res.json({ success: true, deleted: shortId });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/knowledge', async (req, res) => {
+    try {
+      const { text, category, coords, importance } = req.body;
+      if (!text || typeof text !== 'string' || !text.trim()) {
+        return res.status(400).json({ error: 'Memory text is required' });
+      }
+      try {
+        await memoryBank.init(botInstance);
+      } catch {}
+      const success = await memoryBank.insertMemory(text.trim(), {
+        category: category || 'general',
+        coords: coords || null,
+        importance: parseInt(importance, 10) || 1
+      });
+      res.json({ success });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
     }
   });
 

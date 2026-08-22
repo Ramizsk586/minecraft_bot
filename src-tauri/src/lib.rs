@@ -206,35 +206,27 @@ fn set_window_zoom(window: &tauri::WebviewWindow, factor: f64) {
 // ── Tauri Commands ─────────────────────────────────────────────────────
 
 #[tauri::command]
-fn minimize_window(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.minimize();
+fn minimize_window(window: tauri::WebviewWindow) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn maximize_window(window: tauri::WebviewWindow) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
     }
 }
 
 #[tauri::command]
-fn maximize_window(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        if w.is_maximized().unwrap_or(false) {
-            let _ = w.unmaximize();
-        } else {
-            let _ = w.maximize();
-        }
-    }
+fn close_window(window: tauri::WebviewWindow) {
+    let _ = window.close();
 }
 
 #[tauri::command]
-fn close_window(app: tauri::AppHandle) {
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.close();
-    }
-}
-
-#[tauri::command]
-fn is_window_maximized(app: tauri::AppHandle) -> bool {
-    app.get_webview_window("main")
-        .and_then(|w| w.is_maximized().ok())
-        .unwrap_or(false)
+fn is_window_maximized(window: tauri::WebviewWindow) -> bool {
+    window.is_maximized().unwrap_or(false)
 }
 
 #[tauri::command]
@@ -311,26 +303,31 @@ fn open_knowledge_window(app: tauri::AppHandle) -> Result<(), String> {
         let _ = existing.set_focus();
         return Ok(());
     }
-    let _ = tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         &app,
         "knowledge",
         tauri::WebviewUrl::App("knowledge.html".into())
     )
     .title("Knowledge Base")
-    .inner_size(800.0, 600.0)
+    .inner_size(860.0, 620.0)
+    .min_inner_size(560.0, 400.0)
+    .decorations(false)
     .center()
-    .build();
+    .build()
+    .map_err(|e| e.to_string())?;
+
+    install_context_menu_bridge(&window);
+    let webview_window = window.clone();
+    window.on_menu_event(move |_w, event| {
+        handle_context_menu_event(&webview_window, &event);
+    });
+
     Ok(())
 }
 
 #[tauri::command]
-fn show_context_menu(app: tauri::AppHandle, x: f64, y: f64) -> Result<(), String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "Main window not found".to_string())?;
+fn show_context_menu(window: tauri::WebviewWindow, x: f64, y: f64) -> Result<(), String> {
     let menu = build_context_menu(&window).map_err(|err| err.to_string())?;
-    // clientX/clientY from JS are logical (CSS) pixels; LogicalPosition lets
-    // Tauri convert to physical pixels using the window's DPI scale factor.
     window
         .popup_menu_at(&menu, LogicalPosition::new(x, y))
         .map_err(|err| err.to_string())
@@ -354,9 +351,6 @@ fn context_menu_script() -> &'static str {
   if (window.__mcBotNativeContextMenuBound) return;
   window.__mcBotNativeContextMenuBound = true;
   window.addEventListener('contextmenu', (event) => {
-    // Don't intercept if the target is an input/textarea
-    const tag = event.target.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     event.preventDefault();
     const invoke = window.__TAURI__?.core?.invoke;
     if (typeof invoke === 'function') {
@@ -509,10 +503,12 @@ pub fn run() {
             let app = window.app_handle();
             match event {
                 tauri::WindowEvent::CloseRequested { .. } => {
-                    stop_server_process(app);
+                    if window.label() == "main" {
+                        stop_server_process(app);
+                    }
                 }
                 tauri::WindowEvent::Resized(_) => {
-                    if let Some(w) = app.get_webview_window("main") {
+                    if let Some(w) = app.get_webview_window(window.label()) {
                         let maximized = w.is_maximized().unwrap_or(false);
                         let _ = w.emit("window:maximized", maximized);
                     }

@@ -1,7 +1,7 @@
 {
   "identifier": "default",
   "description": "Default capabilities for Minecraft Bot Manager",
-  "windows": ["main"],
+  "windows": ["*"],
   "local": true,
   "remote": {
     "urls": ["http://localhost:3000", "http://localhost:3000/*"]
