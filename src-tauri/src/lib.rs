@@ -306,6 +306,24 @@ async fn show_alert(app: tauri::AppHandle, message: String) {
 }
 
 #[tauri::command]
+fn open_knowledge_window(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview_window("knowledge") {
+        let _ = existing.set_focus();
+        return Ok(());
+    }
+    let _ = tauri::WebviewWindowBuilder::new(
+        &app,
+        "knowledge",
+        tauri::WebviewUrl::App("knowledge.html".into())
+    )
+    .title("Knowledge Base")
+    .inner_size(800.0, 600.0)
+    .center()
+    .build();
+    Ok(())
+}
+
+#[tauri::command]
 fn show_context_menu(app: tauri::AppHandle, x: f64, y: f64) -> Result<(), String> {
     let window = app
         .get_webview_window("main")
@@ -516,6 +534,7 @@ pub fn run() {
             open_folder_dialog,
             show_alert,
             show_context_menu,
+            open_knowledge_window,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

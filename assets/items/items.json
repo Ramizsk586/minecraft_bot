@@ -1,0 +1,805 @@
+{
+  "category": "items",
+  "width": 512,
+  "height": 48,
+  "tileSize": 16,
+  "cols": 32,
+  "rows": 3,
+  "totalTextures": 66,
+  "frames": {
+    "big_dripleaf_tip": {
+      "file": "big_dripleaf_tip.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 0
+    },
+    "bookshelf": {
+      "file": "bookshelf.png",
+      "x": 16,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 0
+    },
+    "brewing_stand": {
+      "file": "brewing_stand.png",
+      "x": 32,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 2,
+      "row": 0
+    },
+    "brewing_stand_base": {
+      "file": "brewing_stand_base.png",
+      "x": 48,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 3,
+      "row": 0
+    },
+    "carved_pumpkin": {
+      "file": "carved_pumpkin.png",
+      "x": 64,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 4,
+      "row": 0
+    },
+    "chiseled_bookshelf_empty": {
+      "file": "chiseled_bookshelf_empty.png",
+      "x": 80,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 5,
+      "row": 0
+    },
+    "clay": {
+      "file": "clay.png",
+      "x": 96,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 6,
+      "row": 0
+    },
+    "cobweb": {
+      "file": "cobweb.png",
+      "x": 112,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 7,
+      "row": 0
+    },
+    "comparator": {
+      "file": "comparator.png",
+      "x": 128,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 8,
+      "row": 0
+    },
+    "comparator_on": {
+      "file": "comparator_on.png",
+      "x": 144,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 9,
+      "row": 0
+    },
+    "crimson_roots": {
+      "file": "crimson_roots.png",
+      "x": 160,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 10,
+      "row": 0
+    },
+    "crimson_roots_pot": {
+      "file": "crimson_roots_pot.png",
+      "x": 176,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 11,
+      "row": 0
+    },
+    "dead_bush": {
+      "file": "dead_bush.png",
+      "x": 192,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 12,
+      "row": 0
+    },
+    "debug": {
+      "file": "debug.png",
+      "x": 208,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 13,
+      "row": 0
+    },
+    "debug2": {
+      "file": "debug2.png",
+      "x": 224,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 14,
+      "row": 0
+    },
+    "destroy_stage_0": {
+      "file": "destroy_stage_0.png",
+      "x": 240,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 15,
+      "row": 0
+    },
+    "destroy_stage_1": {
+      "file": "destroy_stage_1.png",
+      "x": 256,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 16,
+      "row": 0
+    },
+    "destroy_stage_2": {
+      "file": "destroy_stage_2.png",
+      "x": 272,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 17,
+      "row": 0
+    },
+    "destroy_stage_3": {
+      "file": "destroy_stage_3.png",
+      "x": 288,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 18,
+      "row": 0
+    },
+    "destroy_stage_4": {
+      "file": "destroy_stage_4.png",
+      "x": 304,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 19,
+      "row": 0
+    },
+    "destroy_stage_5": {
+      "file": "destroy_stage_5.png",
+      "x": 320,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 20,
+      "row": 0
+    },
+    "destroy_stage_6": {
+      "file": "destroy_stage_6.png",
+      "x": 336,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 21,
+      "row": 0
+    },
+    "destroy_stage_7": {
+      "file": "destroy_stage_7.png",
+      "x": 352,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 22,
+      "row": 0
+    },
+    "destroy_stage_8": {
+      "file": "destroy_stage_8.png",
+      "x": 368,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 23,
+      "row": 0
+    },
+    "destroy_stage_9": {
+      "file": "destroy_stage_9.png",
+      "x": 384,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 24,
+      "row": 0
+    },
+    "dragon_egg": {
+      "file": "dragon_egg.png",
+      "x": 400,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 25,
+      "row": 0
+    },
+    "end_rod": {
+      "file": "end_rod.png",
+      "x": 416,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 26,
+      "row": 0
+    },
+    "fern": {
+      "file": "fern.png",
+      "x": 432,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 27,
+      "row": 0
+    },
+    "frogspawn": {
+      "file": "frogspawn.png",
+      "x": 448,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 28,
+      "row": 0
+    },
+    "glow_item_frame": {
+      "file": "glow_item_frame.png",
+      "x": 464,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 29,
+      "row": 0
+    },
+    "glow_lichen": {
+      "file": "glow_lichen.png",
+      "x": 480,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 30,
+      "row": 0
+    },
+    "hanging_roots": {
+      "file": "hanging_roots.png",
+      "x": 496,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 31,
+      "row": 0
+    },
+    "item_frame": {
+      "file": "item_frame.png",
+      "x": 0,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 1
+    },
+    "jigsaw_lock": {
+      "file": "jigsaw_lock.png",
+      "x": 16,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 1
+    },
+    "lever": {
+      "file": "lever.png",
+      "x": 32,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 2,
+      "row": 1
+    },
+    "lily_of_the_valley": {
+      "file": "lily_of_the_valley.png",
+      "x": 48,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 3,
+      "row": 1
+    },
+    "lily_pad": {
+      "file": "lily_pad.png",
+      "x": 64,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 4,
+      "row": 1
+    },
+    "nether_sprouts": {
+      "file": "nether_sprouts.png",
+      "x": 80,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 5,
+      "row": 1
+    },
+    "nether_wart_stage0": {
+      "file": "nether_wart_stage0.png",
+      "x": 96,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 6,
+      "row": 1
+    },
+    "nether_wart_stage1": {
+      "file": "nether_wart_stage1.png",
+      "x": 112,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 7,
+      "row": 1
+    },
+    "nether_wart_stage2": {
+      "file": "nether_wart_stage2.png",
+      "x": 128,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 8,
+      "row": 1
+    },
+    "oxeye_daisy": {
+      "file": "oxeye_daisy.png",
+      "x": 144,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 9,
+      "row": 1
+    },
+    "pink_petals": {
+      "file": "pink_petals.png",
+      "x": 160,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 10,
+      "row": 1
+    },
+    "repeater": {
+      "file": "repeater.png",
+      "x": 176,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 11,
+      "row": 1
+    },
+    "repeater_on": {
+      "file": "repeater_on.png",
+      "x": 192,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 12,
+      "row": 1
+    },
+    "shroomlight": {
+      "file": "shroomlight.png",
+      "x": 208,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 13,
+      "row": 1
+    },
+    "sniffer_egg_not_cracked_east": {
+      "file": "sniffer_egg_not_cracked_east.png",
+      "x": 224,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 14,
+      "row": 1
+    },
+    "sniffer_egg_not_cracked_north": {
+      "file": "sniffer_egg_not_cracked_north.png",
+      "x": 240,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 15,
+      "row": 1
+    },
+    "sniffer_egg_not_cracked_south": {
+      "file": "sniffer_egg_not_cracked_south.png",
+      "x": 256,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 16,
+      "row": 1
+    },
+    "sniffer_egg_not_cracked_west": {
+      "file": "sniffer_egg_not_cracked_west.png",
+      "x": 272,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 17,
+      "row": 1
+    },
+    "sniffer_egg_slightly_cracked_east": {
+      "file": "sniffer_egg_slightly_cracked_east.png",
+      "x": 288,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 18,
+      "row": 1
+    },
+    "sniffer_egg_slightly_cracked_north": {
+      "file": "sniffer_egg_slightly_cracked_north.png",
+      "x": 304,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 19,
+      "row": 1
+    },
+    "sniffer_egg_slightly_cracked_south": {
+      "file": "sniffer_egg_slightly_cracked_south.png",
+      "x": 320,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 20,
+      "row": 1
+    },
+    "sniffer_egg_slightly_cracked_west": {
+      "file": "sniffer_egg_slightly_cracked_west.png",
+      "x": 336,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 21,
+      "row": 1
+    },
+    "sniffer_egg_very_cracked_east": {
+      "file": "sniffer_egg_very_cracked_east.png",
+      "x": 352,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 22,
+      "row": 1
+    },
+    "sniffer_egg_very_cracked_north": {
+      "file": "sniffer_egg_very_cracked_north.png",
+      "x": 368,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 23,
+      "row": 1
+    },
+    "sniffer_egg_very_cracked_south": {
+      "file": "sniffer_egg_very_cracked_south.png",
+      "x": 384,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 24,
+      "row": 1
+    },
+    "sniffer_egg_very_cracked_west": {
+      "file": "sniffer_egg_very_cracked_west.png",
+      "x": 400,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 25,
+      "row": 1
+    },
+    "soul_soil": {
+      "file": "soul_soil.png",
+      "x": 416,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 26,
+      "row": 1
+    },
+    "tripwire": {
+      "file": "tripwire.png",
+      "x": 432,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 27,
+      "row": 1
+    },
+    "tripwire_hook": {
+      "file": "tripwire_hook.png",
+      "x": 448,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 28,
+      "row": 1
+    },
+    "turtle_egg": {
+      "file": "turtle_egg.png",
+      "x": 464,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 29,
+      "row": 1
+    },
+    "turtle_egg_slightly_cracked": {
+      "file": "turtle_egg_slightly_cracked.png",
+      "x": 480,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 30,
+      "row": 1
+    },
+    "turtle_egg_very_cracked": {
+      "file": "turtle_egg_very_cracked.png",
+      "x": 496,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 31,
+      "row": 1
+    },
+    "warped_roots": {
+      "file": "warped_roots.png",
+      "x": 0,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 2
+    },
+    "warped_roots_pot": {
+      "file": "warped_roots_pot.png",
+      "x": 16,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 2
+    }
+  },
+  "blocks": {
+    "big_dripleaf_tip": {
+      "default": "big_dripleaf_tip"
+    },
+    "bookshelf": {
+      "default": "bookshelf"
+    },
+    "brewing_stand": {
+      "default": "brewing_stand"
+    },
+    "brewing_stand_base": {
+      "default": "brewing_stand_base"
+    },
+    "carved_pumpkin": {
+      "default": "carved_pumpkin"
+    },
+    "chiseled_bookshelf_empty": {
+      "default": "chiseled_bookshelf_empty"
+    },
+    "clay": {
+      "default": "clay"
+    },
+    "cobweb": {
+      "default": "cobweb"
+    },
+    "comparator": {
+      "default": "comparator"
+    },
+    "comparator_on": {
+      "default": "comparator_on"
+    },
+    "crimson_roots": {
+      "default": "crimson_roots"
+    },
+    "crimson_roots_pot": {
+      "default": "crimson_roots_pot"
+    },
+    "dead_bush": {
+      "default": "dead_bush"
+    },
+    "debug": {
+      "default": "debug"
+    },
+    "debug2": {
+      "default": "debug2"
+    },
+    "destroy_stage_0": {
+      "default": "destroy_stage_0"
+    },
+    "destroy_stage_1": {
+      "default": "destroy_stage_1"
+    },
+    "destroy_stage_2": {
+      "default": "destroy_stage_2"
+    },
+    "destroy_stage_3": {
+      "default": "destroy_stage_3"
+    },
+    "destroy_stage_4": {
+      "default": "destroy_stage_4"
+    },
+    "destroy_stage_5": {
+      "default": "destroy_stage_5"
+    },
+    "destroy_stage_6": {
+      "default": "destroy_stage_6"
+    },
+    "destroy_stage_7": {
+      "default": "destroy_stage_7"
+    },
+    "destroy_stage_8": {
+      "default": "destroy_stage_8"
+    },
+    "destroy_stage_9": {
+      "default": "destroy_stage_9"
+    },
+    "dragon_egg": {
+      "default": "dragon_egg"
+    },
+    "end_rod": {
+      "default": "end_rod"
+    },
+    "fern": {
+      "default": "fern"
+    },
+    "frogspawn": {
+      "default": "frogspawn"
+    },
+    "glow_item_frame": {
+      "default": "glow_item_frame"
+    },
+    "glow_lichen": {
+      "default": "glow_lichen"
+    },
+    "hanging_roots": {
+      "default": "hanging_roots"
+    },
+    "item_frame": {
+      "default": "item_frame"
+    },
+    "jigsaw_lock": {
+      "default": "jigsaw_lock"
+    },
+    "lever": {
+      "default": "lever"
+    },
+    "lily_of_the_valley": {
+      "default": "lily_of_the_valley"
+    },
+    "lily_pad": {
+      "default": "lily_pad"
+    },
+    "nether_sprouts": {
+      "default": "nether_sprouts"
+    },
+    "nether_wart_stage0": {
+      "default": "nether_wart_stage0"
+    },
+    "nether_wart_stage1": {
+      "default": "nether_wart_stage1"
+    },
+    "nether_wart_stage2": {
+      "default": "nether_wart_stage2"
+    },
+    "oxeye_daisy": {
+      "default": "oxeye_daisy"
+    },
+    "pink_petals": {
+      "default": "pink_petals"
+    },
+    "repeater": {
+      "default": "repeater"
+    },
+    "repeater_on": {
+      "default": "repeater_on"
+    },
+    "shroomlight": {
+      "default": "shroomlight"
+    },
+    "sniffer_egg_not_cracked_east": {
+      "default": "sniffer_egg_not_cracked_east"
+    },
+    "sniffer_egg_not_cracked_north": {
+      "default": "sniffer_egg_not_cracked_north"
+    },
+    "sniffer_egg_not_cracked_south": {
+      "default": "sniffer_egg_not_cracked_south"
+    },
+    "sniffer_egg_not_cracked_west": {
+      "default": "sniffer_egg_not_cracked_west"
+    },
+    "sniffer_egg_slightly_cracked_east": {
+      "default": "sniffer_egg_slightly_cracked_east"
+    },
+    "sniffer_egg_slightly_cracked_north": {
+      "default": "sniffer_egg_slightly_cracked_north"
+    },
+    "sniffer_egg_slightly_cracked_south": {
+      "default": "sniffer_egg_slightly_cracked_south"
+    },
+    "sniffer_egg_slightly_cracked_west": {
+      "default": "sniffer_egg_slightly_cracked_west"
+    },
+    "sniffer_egg_very_cracked_east": {
+      "default": "sniffer_egg_very_cracked_east"
+    },
+    "sniffer_egg_very_cracked_north": {
+      "default": "sniffer_egg_very_cracked_north"
+    },
+    "sniffer_egg_very_cracked_south": {
+      "default": "sniffer_egg_very_cracked_south"
+    },
+    "sniffer_egg_very_cracked_west": {
+      "default": "sniffer_egg_very_cracked_west"
+    },
+    "soul_soil": {
+      "default": "soul_soil"
+    },
+    "tripwire": {
+      "default": "tripwire"
+    },
+    "tripwire_hook": {
+      "default": "tripwire_hook"
+    },
+    "turtle_egg": {
+      "default": "turtle_egg"
+    },
+    "turtle_egg_slightly_cracked": {
+      "default": "turtle_egg_slightly_cracked"
+    },
+    "turtle_egg_very_cracked": {
+      "default": "turtle_egg_very_cracked"
+    },
+    "warped_roots": {
+      "default": "warped_roots"
+    },
+    "warped_roots_pot": {
+      "default": "warped_roots_pot"
+    }
+  }
+}

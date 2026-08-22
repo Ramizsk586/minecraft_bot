@@ -1,0 +1,835 @@
+{
+  "category": "food",
+  "width": 512,
+  "height": 48,
+  "tileSize": 16,
+  "cols": 32,
+  "rows": 3,
+  "totalTextures": 70,
+  "frames": {
+    "attached_melon_stem": {
+      "file": "attached_melon_stem.png",
+      "x": 0,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 0
+    },
+    "bee_nest_front_honey": {
+      "file": "bee_nest_front_honey.png",
+      "x": 16,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 0
+    },
+    "beehive_front_honey": {
+      "file": "beehive_front_honey.png",
+      "x": 32,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 2,
+      "row": 0
+    },
+    "beetroots_stage0": {
+      "file": "beetroots_stage0.png",
+      "x": 48,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 3,
+      "row": 0
+    },
+    "beetroots_stage1": {
+      "file": "beetroots_stage1.png",
+      "x": 64,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 4,
+      "row": 0
+    },
+    "beetroots_stage2": {
+      "file": "beetroots_stage2.png",
+      "x": 80,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 5,
+      "row": 0
+    },
+    "beetroots_stage3": {
+      "file": "beetroots_stage3.png",
+      "x": 96,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 6,
+      "row": 0
+    },
+    "brown_mushroom": {
+      "file": "brown_mushroom.png",
+      "x": 112,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 7,
+      "row": 0
+    },
+    "brown_mushroom_block": {
+      "file": "brown_mushroom_block.png",
+      "x": 128,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 8,
+      "row": 0
+    },
+    "cake_bottom": {
+      "file": "cake_bottom.png",
+      "x": 144,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 9,
+      "row": 0
+    },
+    "cake_inner": {
+      "file": "cake_inner.png",
+      "x": 160,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 10,
+      "row": 0
+    },
+    "cake_side": {
+      "file": "cake_side.png",
+      "x": 176,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 11,
+      "row": 0
+    },
+    "cake_top": {
+      "file": "cake_top.png",
+      "x": 192,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 12,
+      "row": 0
+    },
+    "carrots_stage0": {
+      "file": "carrots_stage0.png",
+      "x": 208,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 13,
+      "row": 0
+    },
+    "carrots_stage1": {
+      "file": "carrots_stage1.png",
+      "x": 224,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 14,
+      "row": 0
+    },
+    "carrots_stage2": {
+      "file": "carrots_stage2.png",
+      "x": 240,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 15,
+      "row": 0
+    },
+    "carrots_stage3": {
+      "file": "carrots_stage3.png",
+      "x": 256,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 16,
+      "row": 0
+    },
+    "chiseled_bookshelf_occupied": {
+      "file": "chiseled_bookshelf_occupied.png",
+      "x": 272,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 17,
+      "row": 0
+    },
+    "chorus_flower": {
+      "file": "chorus_flower.png",
+      "x": 288,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 18,
+      "row": 0
+    },
+    "chorus_flower_dead": {
+      "file": "chorus_flower_dead.png",
+      "x": 304,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 19,
+      "row": 0
+    },
+    "chorus_plant": {
+      "file": "chorus_plant.png",
+      "x": 320,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 20,
+      "row": 0
+    },
+    "cocoa_stage0": {
+      "file": "cocoa_stage0.png",
+      "x": 336,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 21,
+      "row": 0
+    },
+    "cocoa_stage1": {
+      "file": "cocoa_stage1.png",
+      "x": 352,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 22,
+      "row": 0
+    },
+    "cocoa_stage2": {
+      "file": "cocoa_stage2.png",
+      "x": 368,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 23,
+      "row": 0
+    },
+    "crimson_fungus": {
+      "file": "crimson_fungus.png",
+      "x": 384,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 24,
+      "row": 0
+    },
+    "dried_kelp_bottom": {
+      "file": "dried_kelp_bottom.png",
+      "x": 400,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 25,
+      "row": 0
+    },
+    "dried_kelp_side": {
+      "file": "dried_kelp_side.png",
+      "x": 416,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 26,
+      "row": 0
+    },
+    "dried_kelp_top": {
+      "file": "dried_kelp_top.png",
+      "x": 432,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 27,
+      "row": 0
+    },
+    "honey_block_bottom": {
+      "file": "honey_block_bottom.png",
+      "x": 448,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 28,
+      "row": 0
+    },
+    "honey_block_side": {
+      "file": "honey_block_side.png",
+      "x": 464,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 29,
+      "row": 0
+    },
+    "honey_block_top": {
+      "file": "honey_block_top.png",
+      "x": 480,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 30,
+      "row": 0
+    },
+    "honeycomb_block": {
+      "file": "honeycomb_block.png",
+      "x": 496,
+      "y": 0,
+      "width": 16,
+      "height": 16,
+      "col": 31,
+      "row": 0
+    },
+    "kelp": {
+      "file": "kelp.png",
+      "x": 0,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 1
+    },
+    "kelp_plant": {
+      "file": "kelp_plant.png",
+      "x": 16,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 1
+    },
+    "melon_side": {
+      "file": "melon_side.png",
+      "x": 32,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 2,
+      "row": 1
+    },
+    "melon_stem": {
+      "file": "melon_stem.png",
+      "x": 48,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 3,
+      "row": 1
+    },
+    "melon_top": {
+      "file": "melon_top.png",
+      "x": 64,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 4,
+      "row": 1
+    },
+    "mushroom_block_inside": {
+      "file": "mushroom_block_inside.png",
+      "x": 80,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 5,
+      "row": 1
+    },
+    "mushroom_stem": {
+      "file": "mushroom_stem.png",
+      "x": 96,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 6,
+      "row": 1
+    },
+    "pitcher_crop_bottom": {
+      "file": "pitcher_crop_bottom.png",
+      "x": 112,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 7,
+      "row": 1
+    },
+    "pitcher_crop_bottom_stage_1": {
+      "file": "pitcher_crop_bottom_stage_1.png",
+      "x": 128,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 8,
+      "row": 1
+    },
+    "pitcher_crop_bottom_stage_2": {
+      "file": "pitcher_crop_bottom_stage_2.png",
+      "x": 144,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 9,
+      "row": 1
+    },
+    "pitcher_crop_bottom_stage_3": {
+      "file": "pitcher_crop_bottom_stage_3.png",
+      "x": 160,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 10,
+      "row": 1
+    },
+    "pitcher_crop_bottom_stage_4": {
+      "file": "pitcher_crop_bottom_stage_4.png",
+      "x": 176,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 11,
+      "row": 1
+    },
+    "pitcher_crop_side": {
+      "file": "pitcher_crop_side.png",
+      "x": 192,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 12,
+      "row": 1
+    },
+    "pitcher_crop_top": {
+      "file": "pitcher_crop_top.png",
+      "x": 208,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 13,
+      "row": 1
+    },
+    "pitcher_crop_top_stage_3": {
+      "file": "pitcher_crop_top_stage_3.png",
+      "x": 224,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 14,
+      "row": 1
+    },
+    "pitcher_crop_top_stage_4": {
+      "file": "pitcher_crop_top_stage_4.png",
+      "x": 240,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 15,
+      "row": 1
+    },
+    "potatoes_stage0": {
+      "file": "potatoes_stage0.png",
+      "x": 256,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 16,
+      "row": 1
+    },
+    "potatoes_stage1": {
+      "file": "potatoes_stage1.png",
+      "x": 272,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 17,
+      "row": 1
+    },
+    "potatoes_stage2": {
+      "file": "potatoes_stage2.png",
+      "x": 288,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 18,
+      "row": 1
+    },
+    "potatoes_stage3": {
+      "file": "potatoes_stage3.png",
+      "x": 304,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 19,
+      "row": 1
+    },
+    "red_mushroom": {
+      "file": "red_mushroom.png",
+      "x": 320,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 20,
+      "row": 1
+    },
+    "red_mushroom_block": {
+      "file": "red_mushroom_block.png",
+      "x": 336,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 21,
+      "row": 1
+    },
+    "sugar_cane": {
+      "file": "sugar_cane.png",
+      "x": 352,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 22,
+      "row": 1
+    },
+    "sweet_berry_bush_stage0": {
+      "file": "sweet_berry_bush_stage0.png",
+      "x": 368,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 23,
+      "row": 1
+    },
+    "sweet_berry_bush_stage1": {
+      "file": "sweet_berry_bush_stage1.png",
+      "x": 384,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 24,
+      "row": 1
+    },
+    "sweet_berry_bush_stage2": {
+      "file": "sweet_berry_bush_stage2.png",
+      "x": 400,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 25,
+      "row": 1
+    },
+    "sweet_berry_bush_stage3": {
+      "file": "sweet_berry_bush_stage3.png",
+      "x": 416,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 26,
+      "row": 1
+    },
+    "torchflower_crop_stage0": {
+      "file": "torchflower_crop_stage0.png",
+      "x": 432,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 27,
+      "row": 1
+    },
+    "torchflower_crop_stage1": {
+      "file": "torchflower_crop_stage1.png",
+      "x": 448,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 28,
+      "row": 1
+    },
+    "warped_fungus": {
+      "file": "warped_fungus.png",
+      "x": 464,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 29,
+      "row": 1
+    },
+    "wheat_stage0": {
+      "file": "wheat_stage0.png",
+      "x": 480,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 30,
+      "row": 1
+    },
+    "wheat_stage1": {
+      "file": "wheat_stage1.png",
+      "x": 496,
+      "y": 16,
+      "width": 16,
+      "height": 16,
+      "col": 31,
+      "row": 1
+    },
+    "wheat_stage2": {
+      "file": "wheat_stage2.png",
+      "x": 0,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 0,
+      "row": 2
+    },
+    "wheat_stage3": {
+      "file": "wheat_stage3.png",
+      "x": 16,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 1,
+      "row": 2
+    },
+    "wheat_stage4": {
+      "file": "wheat_stage4.png",
+      "x": 32,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 2,
+      "row": 2
+    },
+    "wheat_stage5": {
+      "file": "wheat_stage5.png",
+      "x": 48,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 3,
+      "row": 2
+    },
+    "wheat_stage6": {
+      "file": "wheat_stage6.png",
+      "x": 64,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 4,
+      "row": 2
+    },
+    "wheat_stage7": {
+      "file": "wheat_stage7.png",
+      "x": 80,
+      "y": 32,
+      "width": 16,
+      "height": 16,
+      "col": 5,
+      "row": 2
+    }
+  },
+  "blocks": {
+    "attached_melon_stem": {
+      "default": "attached_melon_stem"
+    },
+    "bee_nest_front_honey": {
+      "default": "bee_nest_front_honey"
+    },
+    "beehive_front_honey": {
+      "default": "beehive_front_honey"
+    },
+    "beetroots_stage0": {
+      "default": "beetroots_stage0"
+    },
+    "beetroots_stage1": {
+      "default": "beetroots_stage1"
+    },
+    "beetroots_stage2": {
+      "default": "beetroots_stage2"
+    },
+    "beetroots_stage3": {
+      "default": "beetroots_stage3"
+    },
+    "brown_mushroom": {
+      "default": "brown_mushroom"
+    },
+    "brown_mushroom_block": {
+      "default": "brown_mushroom_block"
+    },
+    "cake": {
+      "bottom": "cake_bottom",
+      "side": "cake_side",
+      "top": "cake_top"
+    },
+    "cake_inner": {
+      "default": "cake_inner"
+    },
+    "carrots_stage0": {
+      "default": "carrots_stage0"
+    },
+    "carrots_stage1": {
+      "default": "carrots_stage1"
+    },
+    "carrots_stage2": {
+      "default": "carrots_stage2"
+    },
+    "carrots_stage3": {
+      "default": "carrots_stage3"
+    },
+    "chiseled_bookshelf_occupied": {
+      "default": "chiseled_bookshelf_occupied"
+    },
+    "chorus_flower": {
+      "default": "chorus_flower"
+    },
+    "chorus_flower_dead": {
+      "default": "chorus_flower_dead"
+    },
+    "chorus_plant": {
+      "default": "chorus_plant"
+    },
+    "cocoa_stage0": {
+      "default": "cocoa_stage0"
+    },
+    "cocoa_stage1": {
+      "default": "cocoa_stage1"
+    },
+    "cocoa_stage2": {
+      "default": "cocoa_stage2"
+    },
+    "crimson_fungus": {
+      "default": "crimson_fungus"
+    },
+    "dried_kelp": {
+      "bottom": "dried_kelp_bottom",
+      "side": "dried_kelp_side",
+      "top": "dried_kelp_top"
+    },
+    "honey_block": {
+      "bottom": "honey_block_bottom",
+      "side": "honey_block_side",
+      "top": "honey_block_top"
+    },
+    "honeycomb_block": {
+      "default": "honeycomb_block"
+    },
+    "kelp": {
+      "default": "kelp"
+    },
+    "kelp_plant": {
+      "default": "kelp_plant"
+    },
+    "melon": {
+      "side": "melon_side",
+      "top": "melon_top"
+    },
+    "melon_stem": {
+      "default": "melon_stem"
+    },
+    "mushroom_block_inside": {
+      "default": "mushroom_block_inside"
+    },
+    "mushroom_stem": {
+      "default": "mushroom_stem"
+    },
+    "pitcher_crop": {
+      "bottom": "pitcher_crop_bottom",
+      "side": "pitcher_crop_side",
+      "top": "pitcher_crop_top"
+    },
+    "pitcher_crop_bottom_stage_1": {
+      "default": "pitcher_crop_bottom_stage_1"
+    },
+    "pitcher_crop_bottom_stage_2": {
+      "default": "pitcher_crop_bottom_stage_2"
+    },
+    "pitcher_crop_bottom_stage_3": {
+      "default": "pitcher_crop_bottom_stage_3"
+    },
+    "pitcher_crop_bottom_stage_4": {
+      "default": "pitcher_crop_bottom_stage_4"
+    },
+    "pitcher_crop_top_stage_3": {
+      "default": "pitcher_crop_top_stage_3"
+    },
+    "pitcher_crop_top_stage_4": {
+      "default": "pitcher_crop_top_stage_4"
+    },
+    "potatoes_stage0": {
+      "default": "potatoes_stage0"
+    },
+    "potatoes_stage1": {
+      "default": "potatoes_stage1"
+    },
+    "potatoes_stage2": {
+      "default": "potatoes_stage2"
+    },
+    "potatoes_stage3": {
+      "default": "potatoes_stage3"
+    },
+    "red_mushroom": {
+      "default": "red_mushroom"
+    },
+    "red_mushroom_block": {
+      "default": "red_mushroom_block"
+    },
+    "sugar_cane": {
+      "default": "sugar_cane"
+    },
+    "sweet_berry_bush_stage0": {
+      "default": "sweet_berry_bush_stage0"
+    },
+    "sweet_berry_bush_stage1": {
+      "default": "sweet_berry_bush_stage1"
+    },
+    "sweet_berry_bush_stage2": {
+      "default": "sweet_berry_bush_stage2"
+    },
+    "sweet_berry_bush_stage3": {
+      "default": "sweet_berry_bush_stage3"
+    },
+    "torchflower_crop_stage0": {
+      "default": "torchflower_crop_stage0"
+    },
+    "torchflower_crop_stage1": {
+      "default": "torchflower_crop_stage1"
+    },
+    "warped_fungus": {
+      "default": "warped_fungus"
+    },
+    "wheat_stage0": {
+      "default": "wheat_stage0"
+    },
+    "wheat_stage1": {
+      "default": "wheat_stage1"
+    },
+    "wheat_stage2": {
+      "default": "wheat_stage2"
+    },
+    "wheat_stage3": {
+      "default": "wheat_stage3"
+    },
+    "wheat_stage4": {
+      "default": "wheat_stage4"
+    },
+    "wheat_stage5": {
+      "default": "wheat_stage5"
+    },
+    "wheat_stage6": {
+      "default": "wheat_stage6"
+    },
+    "wheat_stage7": {
+      "default": "wheat_stage7"
+    }
+  }
+}

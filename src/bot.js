@@ -30,6 +30,13 @@ const modes = require('./brain/modes');
 const coder = require('./actions/coder');
 const pathfinderHooks = require('./utils/pathfinderHooks');
 const HudTracker = require('./brain/hudTracker');
+const {
+  PROVIDER_CONFIGS,
+  getProviderInfo,
+  resolveApiBase,
+  resolveModel,
+  buildHeaders
+} = require('./providers');
 
 function envValue(name, fallback = '') {
   const value = process.env[name];
@@ -38,13 +45,16 @@ function envValue(name, fallback = '') {
 
 function buildLlmConfig() {
   const provider = envValue('PROVIDER', 'openrouter').toLowerCase();
+  const rawApiBase = envValue('LLM_API_BASE');
+  const rawModel = envValue('LLM_MODEL');
+  const llmApiBase = resolveApiBase(provider, rawApiBase);
+  const llmModel = resolveModel(provider, rawModel);
+
   return {
     provider,
-    llmApiBase: envValue('LLM_API_BASE') || (provider === 'ollama'
-      ? 'https://ollama.com/v1'
-      : 'https://openrouter.ai/api/v1'),
+    llmApiBase,
     llmApiKey: envValue('MODEL_KEY') || envValue('LLM_API_KEY') || envValue('OPENROUTER_API_KEY'),
-    llmModel: envValue('LLM_MODEL') || (provider === 'ollama' ? 'llama3' : 'openai/gpt-4o-mini'),
+    llmModel,
     llmReferer: envValue('OPENROUTER_SITE_URL'),
     llmTitle: envValue('OPENROUTER_APP_NAME', 'Minecraft AI Bot'),
     aiAutonomyEnabled: envValue('AI_AUTONOMY', 'true').toLowerCase() !== 'false',
@@ -487,13 +497,18 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   const nextPort = String(payload.port || '').trim() || '25565';
   const nextOwner = String(payload.owner || '').trim();
   const nextUsername = String(payload.username || '').trim() || 'AIBot';
+  const nextProvider = String(payload.provider || '').trim() || 'openrouter';
+  const nextApiBase = resolveApiBase(nextProvider, payload.apiBase || payload.llmApiBase);
+  const nextModel = resolveModel(nextProvider, payload.model);
+
   const updates = {
     MC_HOST: nextHost,
     MC_PORT: nextPort,
     MC_USERNAME: nextUsername,
     OWNER_USERNAME: nextOwner,
-    PROVIDER: String(payload.provider || '').trim() || 'openrouter',
-    LLM_MODEL: String(payload.model || '').trim(),
+    PROVIDER: nextProvider,
+    LLM_API_BASE: nextApiBase,
+    LLM_MODEL: nextModel,
     MODEL_KEY: String(payload.apiKey || '').trim(),
     PERSONA: String(payload.persona || '').trim(),
   };
@@ -511,6 +526,13 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   config.port = parseInt(nextPort, 10) || 25565;
   config.owner = nextOwner;
   config.username = nextUsername;
+  config.provider = updates.PROVIDER;
+  config.llmApiBase = getProviderApiBase(updates.PROVIDER, updates.LLM_API_BASE);
+  config.llmModel = updates.LLM_MODEL;
+  config.llmApiKey = updates.MODEL_KEY;
+  if (bot) {
+    bot._llmConfig = buildLlmConfig();
+  }
 
   refreshDashboardStatus({
     username: nextUsername,
@@ -518,6 +540,7 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
     port: parseInt(nextPort, 10) || 25565,
     owner: nextOwner || 'N/A',
     provider: updates.PROVIDER,
+    apiBase: updates.LLM_API_BASE,
     model: updates.LLM_MODEL,
     apiKey: updates.MODEL_KEY,
     persona: updates.PERSONA || 'No custom persona set.'
@@ -777,7 +800,8 @@ const responseSchema = {
 };
 
 async function askAI(username, userMessage) {
-  if (!config.llmApiKey && config.provider !== 'ollama') {
+  const KEY_OPTIONAL_PROVIDERS = ['ollama', 'lmstudio', 'localai', 'vllm', 'custom'];
+  if (!config.llmApiKey && !KEY_OPTIONAL_PROVIDERS.includes(config.provider.toLowerCase())) {
     throw new Error('Missing MODEL_KEY (or legacy LLM_API_KEY / OPENROUTER_API_KEY)');
   }
 
@@ -821,16 +845,12 @@ async function askAI(username, userMessage) {
   let raw = '';
 
   for (let attempt = 0; attempt <= MAX_AI_EMPTY_RETRIES; attempt++) {
-    const headers = {
-      'Content-Type': 'application/json',
-    };
-    if (config.llmApiKey) {
-      headers['Authorization'] = `Bearer ${config.llmApiKey}`;
-    }
-    if (config.provider !== 'ollama') {
-      if (config.llmReferer) headers['HTTP-Referer'] = config.llmReferer;
-      if (config.llmTitle) headers['X-Title'] = config.llmTitle;
-    }
+    const headers = buildHeaders({
+      provider: config.provider,
+      apiKey: config.llmApiKey,
+      referer: config.llmReferer,
+      title: config.llmTitle
+    });
 
     // Assemble messages array optimizing for prefix caching (static system prompt + historical conversation prefix)
     const messages = [
@@ -1006,7 +1026,8 @@ const autonomyResponseSchema = {
 };
 
 async function askAutonomousAI(context = {}) {
-  if (!config.llmApiKey && config.provider !== 'ollama') {
+  const KEY_OPTIONAL_PROVIDERS = ['ollama', 'lmstudio', 'localai', 'vllm', 'custom'];
+  if (!config.llmApiKey && !KEY_OPTIONAL_PROVIDERS.includes(config.provider.toLowerCase())) {
     return { action: 'chat', message: 'AI autonomy disabled: missing model key.' };
   }
 
@@ -1032,14 +1053,12 @@ async function askAutonomousAI(context = {}) {
     global.autonomyHistory = global.autonomyHistory.slice(-8);
   }
 
-  const headers = { 'Content-Type': 'application/json' };
-  if (config.llmApiKey) {
-    headers.Authorization = `Bearer ${config.llmApiKey}`;
-  }
-  if (config.provider !== 'ollama') {
-    if (config.llmReferer) headers['HTTP-Referer'] = config.llmReferer;
-    if (config.llmTitle) headers['X-Title'] = config.llmTitle;
-  }
+  const headers = buildHeaders({
+    provider: config.provider,
+    apiKey: config.llmApiKey,
+    referer: config.llmReferer,
+    title: config.llmTitle
+  });
 
   const response = await fetch(`${config.llmApiBase}/chat/completions`, {
     method: 'POST',

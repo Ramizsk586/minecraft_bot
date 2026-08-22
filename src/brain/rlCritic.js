@@ -74,24 +74,30 @@ Items Lost: ${JSON.stringify(diff.itemsLost)}
 
 Write a one-sentence lesson starting with "Lesson: " describing what to do or avoid next time.`;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
+
   try {
-    const response = await fetch(`${config.llmApiBase}/chat/completions`, {
+    const headers = { 'Content-Type': 'application/json' };
+    if (config.llmApiKey) {
+      headers['Authorization'] = `Bearer ${config.llmApiKey}`;
+    }
+    const apiBase = (config.llmApiBase || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+    const response = await fetch(`${apiBase}/chat/completions`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.llmApiKey}`
-      },
+      headers: headers,
       body: JSON.stringify({
         model: config.llmModel,
         messages: [
           { role: 'system', content: 'You generate short, actionable self-critiques for a Minecraft bot. Keep responses under 150 characters.' },
-          { role: 'user', content: prompt }
+          { role: 'user', content: prompt },
         ],
         max_tokens: 60,
-        temperature: 0.2
+        temperature: 0.2,
       }),
-      signal: AbortSignal.timeout(5000)
+      signal: controller.signal,
     });
+    clearTimeout(timeoutId);
 
     if (response.ok) {
       const data = await response.json();

@@ -2,9 +2,6 @@
 title Minecraft Bot Manager - Tauri Desktop App
 cd /d "%~dp0.."
 
-REM Add MSYS2 MinGW-w64 to PATH for dlltool/gcc
-set "PATH=D:\msys64\ucrt64\bin;%PATH%"
-
 echo ===================================================
 echo   Minecraft Bot Manager - Tauri Desktop App
 echo ===================================================

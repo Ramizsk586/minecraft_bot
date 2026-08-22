@@ -89,15 +89,19 @@ async function getEmbedding(text) {
         embedModel = 'nomic-embed-text';
       }
       
-      const response = await fetch(`${config.llmApiBase}/embeddings`, {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const apiBase = (config.llmApiBase || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+      const response = await fetch(`${apiBase}/embeddings`, {
         method: 'POST',
-        headers,
+        headers: headers,
         body: JSON.stringify({
           model: embedModel,
-          input: text
+          input: text,
         }),
-        signal: AbortSignal.timeout(4000)
+        signal: controller.signal,
       });
+      clearTimeout(timeoutId);
       
       if (response.ok) {
         const resData = await response.json();

@@ -41,7 +41,8 @@ async function decomposeNLNode(bot, node, executor) {
     headers['Authorization'] = `Bearer ${config.llmApiKey}`;
   }
 
-  const response = await fetch(`${config.llmApiBase}/chat/completions`, {
+  const apiBase = (config.llmApiBase || 'https://openrouter.ai/api/v1').replace(/\/+$/, '');
+  const response = await fetch(`${apiBase}/chat/completions`, {
     method: 'POST',
     headers,
     body: JSON.stringify({

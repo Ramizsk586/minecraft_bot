@@ -20,6 +20,7 @@ let dashboardStatus = {
   owner: process.env.OWNER_USERNAME || 'N/A',
   persona: process.env.PERSONA || 'No custom persona set.',
   provider: process.env.PROVIDER || 'openrouter',
+  apiBase: process.env.LLM_API_BASE || '',
   model: process.env.LLM_MODEL || '',
   apiKey: process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '',
   botConnectionState: 'idle',
@@ -116,6 +117,7 @@ function getBotState() {
     owner: botInstance._config ? botInstance._config.owner : (process.env.OWNER_USERNAME || 'N/A'),
     persona: process.env.PERSONA || 'No custom persona set.',
     provider: dashboardStatus.provider,
+    apiBase: dashboardStatus.apiBase,
     model: dashboardStatus.model,
     apiKey: dashboardStatus.apiKey,
     botConnectionState: dashboardStatus.botConnectionState,
@@ -195,7 +197,44 @@ function startDashboardServer(port = 3000) {
   io = new Server(server);
 
   app.use(express.static(path.join(__dirname, '../../public')));
+  app.use('/assets', express.static(path.join(__dirname, '../../assets')));
   app.use(express.json());
+
+  // Serve Minecraft Block Textures from B:\IMG & local assets
+  const imgDirPath = process.env.TEXTURE_DIR || 'B:\\IMG';
+  if (fs.existsSync(imgDirPath)) {
+    app.use('/textures', express.static(imgDirPath));
+  }
+
+  app.get(['/api/textures', '/api/textures/:category', '/api/textures/:category/:name'], (req, res) => {
+    try {
+      const category = req.params.category || 'main';
+      let jsonPath = path.join(__dirname, '../../assets/atlas.json');
+      if (category && category !== 'atlas.json' && category !== 'main') {
+        jsonPath = path.join(__dirname, `../../assets/${category}/${category}.json`);
+      }
+      if (fs.existsSync(jsonPath)) {
+        return res.sendFile(jsonPath);
+      }
+      const mainPath = path.join(__dirname, '../../assets/atlas.json');
+      if (fs.existsSync(mainPath)) {
+        return res.sendFile(mainPath);
+      }
+      res.status(404).json({ error: 'Atlas metadata not found' });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/provider/test', async (req, res) => {
+    try {
+      const { testConnection } = require('../providers');
+      const result = await testConnection(req.body || {});
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ success: false, message: err.message });
+    }
+  });
 
   // --- API Endpoints ---
   const templatesDir = path.join(__dirname, '../../templates');
@@ -275,6 +314,109 @@ function startDashboardServer(port = 3000) {
       return res.json({ success: true, config: botInstance.aiAutonomy });
     }
     res.status(400).json({ error: 'Bot is offline or autonomy not initialized' });
+  });
+
+  app.post('/api/persona/process', async (req, res) => {
+    try {
+      const { action, prompt, currentPersona } = req.body;
+      const provider = process.env.PROVIDER || 'openrouter';
+      const rawApiBase = process.env.LLM_API_BASE || '';
+      const apiKey = process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '';
+      const model = process.env.LLM_MODEL || (provider === 'ollama' ? 'llama3' : 'openai/gpt-4o-mini');
+
+      const PROVIDER_DEFAULT_BASES = {
+        openrouter: 'https://openrouter.ai/api/v1',
+        openai: 'https://api.openai.com/v1',
+        ollama: 'http://localhost:11434/v1',
+        lmstudio: 'http://localhost:1234/v1',
+        groq: 'https://api.groq.com/openai/v1',
+        together: 'https://api.together.xyz/v1',
+        deepseek: 'https://api.deepseek.com/v1',
+        localai: 'http://localhost:8080/v1',
+        vllm: 'http://localhost:8000/v1',
+        mistral: 'https://api.mistral.ai/v1',
+        gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+        anthropic: 'https://api.anthropic.com/v1',
+        xai: 'https://api.x.ai/v1',
+        perplexity: 'https://api.perplexity.ai',
+      };
+
+      let apiBase = rawApiBase.trim();
+      if (!apiBase) {
+        apiBase = PROVIDER_DEFAULT_BASES[provider.toLowerCase()] || 'https://openrouter.ai/api/v1';
+      }
+      apiBase = apiBase.replace(/\/+$/, '');
+
+      const KEY_OPTIONAL_PROVIDERS = ['ollama', 'lmstudio', 'localai', 'vllm', 'custom'];
+      if (!apiKey && !KEY_OPTIONAL_PROVIDERS.includes(provider.toLowerCase())) {
+        return res.status(400).json({ error: `API key is required for provider "${provider}". Please configure it in LLM Settings.` });
+      }
+
+      let systemInstruction = '';
+      let userPrompt = '';
+
+      if (action === 'generate') {
+        if (!prompt || !prompt.trim()) {
+          return res.status(400).json({ error: 'Please enter a persona idea or description.' });
+        }
+        systemInstruction = `You are an expert AI persona generator for a Minecraft bot. 
+The user will describe the persona they want. 
+Write a complete, high quality persona prompt that defines the bot's character background, speech style, behavioral quirks, and core rules in Minecraft.
+DO NOT include markdown formatting or code blocks or conversational prefixes. Output ONLY the raw persona text directly.`;
+        userPrompt = `Create a detailed Minecraft bot persona prompt based on: "${prompt.trim()}"`;
+      } else if (action === 'improve') {
+        const targetText = (currentPersona && currentPersona !== 'No custom persona set.') ? currentPersona.trim() : (prompt || '').trim();
+        if (!targetText) {
+          return res.status(400).json({ error: 'Please write a persona prompt first or enter details to improve.' });
+        }
+        systemInstruction = `You are an expert AI persona prompt engineer for Minecraft bots.
+Your job is to enhance, refine, flesh out, and optimize a Minecraft bot persona system prompt. Make it more detailed, vivid, immersive, and clear in terms of personality, dialogue style, and bot behavior.
+${prompt ? `Incorporate these extra user instructions: "${prompt.trim()}"\n` : ''}
+DO NOT include markdown formatting or code blocks or conversational prefixes. Output ONLY the raw improved persona text directly.`;
+        userPrompt = `Improve and expand this persona prompt:\n${targetText}`;
+      } else {
+        return res.status(400).json({ error: 'Invalid action. Expected "generate" or "improve".' });
+      }
+
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) {
+        headers['Authorization'] = `Bearer ${apiKey}`;
+      }
+      if (process.env.OPENROUTER_SITE_URL) headers['HTTP-Referer'] = process.env.OPENROUTER_SITE_URL;
+      if (process.env.OPENROUTER_APP_NAME) headers['X-Title'] = process.env.OPENROUTER_APP_NAME;
+
+      const response = await fetch(`${apiBase}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: model,
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: userPrompt }
+          ],
+          temperature: 0.7,
+          max_tokens: 1000
+        })
+      });
+
+      if (!response.ok) {
+        const errText = await response.text();
+        return res.status(500).json({ error: `LLM API Error (${response.status}): ${errText}` });
+      }
+
+      const data = await response.json();
+      let resultPersona = data?.choices?.[0]?.message?.content?.trim();
+      if (!resultPersona) {
+        return res.status(500).json({ error: 'LLM returned an empty response.' });
+      }
+
+      resultPersona = resultPersona.replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/i, '').trim();
+
+      return res.json({ success: true, persona: resultPersona });
+    } catch (err) {
+      console.error('[Persona Process Error]', err);
+      return res.status(500).json({ error: err.message || 'Failed to process persona prompt.' });
+    }
   });
 
   io.on('connection', (socket) => {

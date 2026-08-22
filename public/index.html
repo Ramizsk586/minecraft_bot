@@ -406,48 +406,110 @@
         }
 
         /* Inventory Grid */
+        .inventory-header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .inventory-search-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            max-width: 320px;
+        }
+
         .inventory-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
             gap: 12px;
         }
 
         .inventory-card {
             background: var(--bg-card);
             border: 1px solid var(--border);
-            border-radius: 6px;
-            padding: 12px;
+            border-radius: 8px;
+            padding: 10px;
             display: flex;
             flex-direction: column;
+            align-items: center;
             justify-content: space-between;
-            min-height: 80px;
+            min-height: 128px;
             position: relative;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+
+        .inventory-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent-purple);
+            box-shadow: 0 6px 20px rgba(168, 85, 247, 0.2);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .inv-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
         .inv-slot {
-            font-size: 0.68rem;
+            font-size: 0.66rem;
             font-family: var(--font-mono);
             color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.04);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .inv-block-preview {
+            width: 72px;
+            height: 72px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 4px 0;
+            position: relative;
+        }
+
+        .inv-block-preview canvas {
+            width: 72px;
+            height: 72px;
+            image-rendering: pixelated;
+        }
+
+        .inv-footer {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
         }
 
         .inv-name {
-            font-size: 0.82rem;
+            font-size: 0.76rem;
             font-weight: 600;
-            margin-top: 4px;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            color: var(--text-primary);
+            text-transform: capitalize;
         }
 
         .inv-count {
-            align-self: flex-end;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid var(--border);
-            font-size: 0.76rem;
+            background: var(--accent-purple);
+            color: #fff;
+            font-size: 0.72rem;
+            font-weight: bold;
             font-family: var(--font-mono);
-            padding: 1px 5px;
-            border-radius: 3px;
-            margin-top: 6px;
+            padding: 1px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
         }
 
         .empty-inv {
@@ -763,6 +825,17 @@
                         </span>
                         Upload
                     </button>
+                    <button class="nav-item" data-tab="knowledge">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                                <line x1="12" y1="6" x2="16" y2="6"/>
+                                <line x1="12" y1="10" x2="16" y2="10"/>
+                            </svg>
+                        </span>
+                        Knowledge
+                    </button>
                     <button class="nav-item" data-tab="settings">
                         <span class="nav-icon">
                             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -854,7 +927,13 @@
 
             <!-- 3. Inventory Tab -->
             <section id="tab-inventory" class="tab-pane">
-                <h1 class="page-title">Inventory Slots</h1>
+                <div class="inventory-header-bar">
+                    <h1 class="page-title" style="margin-bottom: 0;">Inventory Slots</h1>
+                    <div class="inventory-search-box">
+                        <input type="text" id="inventory-search-input" class="form-control" placeholder="Search items or blocks..." />
+                        <span id="inventory-count-badge" style="background: rgba(255,255,255,0.06); padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap;">0 items</span>
+                    </div>
+                </div>
                 <div id="inventory-container">
                     <div class="empty-inv">No items in inventory</div>
                 </div>
@@ -955,7 +1034,20 @@
                 </div>
             </section>
 
-            <!-- 6. Settings Tab -->
+            <!-- 6. Knowledge Tab -->
+            <section id="tab-knowledge" class="tab-pane">
+                <h1 class="page-title">Bot Knowledge Base</h1>
+                <div class="dashboard-grid">
+                    <div class="card full-span">
+                        <span class="card-header">Knowledge Repository</span>
+                        <p style="color: var(--text-secondary); font-size: 0.85rem; margin-top: 8px;">
+                            Manage and inspect stored bot memories, world knowledge, and vector embeddings.
+                        </p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 7. Settings Tab -->
             <section id="tab-settings" class="tab-pane">
                 <h1 class="page-title">Configuration & Persona</h1>
                 <div class="settings-grid">
@@ -983,24 +1075,64 @@
                         <span class="card-header">LLM Settings</span>
                         <div class="form-group">
                             <label class="form-label">Provider</label>
-                            <input type="text" class="form-control" id="settings-provider" value="openrouter" />
+                            <select class="form-control" id="settings-provider">
+                                <option value="openrouter">OpenRouter (Default)</option>
+                                <option value="openai">OpenAI</option>
+                                <option value="ollama">Ollama (Local)</option>
+                                <option value="lmstudio">LM Studio (Local)</option>
+                                <option value="groq">Groq Cloud</option>
+                                <option value="anthropic">Anthropic Claude</option>
+                                <option value="deepseek">DeepSeek</option>
+                                <option value="together">Together AI</option>
+                                <option value="localai">LocalAI (Local)</option>
+                                <option value="vllm">vLLM (Local)</option>
+                                <option value="mistral">Mistral AI</option>
+                                <option value="gemini">Google Gemini</option>
+                                <option value="xai">xAI / Grok</option>
+                                <option value="perplexity">Perplexity AI</option>
+                                <option value="custom">Custom Endpoint</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">API Base URL (Endpoint)</label>
+                            <input type="text" class="form-control" id="settings-api-base" placeholder="https://openrouter.ai/api/v1" />
                         </div>
                         <div class="form-group">
                             <label class="form-label">Model</label>
-                            <input type="text" class="form-control" id="settings-model" value="" />
+                            <input type="text" class="form-control" id="settings-model" value="" placeholder="e.g. openai/gpt-4o-mini, llama3" />
                         </div>
                         <div class="form-group">
                             <label class="form-label">API Key</label>
-                            <input type="password" class="form-control" id="settings-api-key" value="" />
+                            <input type="password" class="form-control" id="settings-api-key" value="" placeholder="sk-..." />
                         </div>
-                        <div class="settings-actions">
+                        <div class="settings-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
                             <button id="save-settings-btn" class="btn">Save Settings</button>
+                            <button id="test-provider-btn" type="button" class="btn secondary" style="display: flex; align-items: center; gap: 6px;">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                Test Connection
+                            </button>
                         </div>
+                        <div id="provider-status-msg" style="font-size: 0.8rem; margin-top: 8px; display: none;"></div>
                         <div class="settings-note">Saved to `.env`. Restart the bot process after changing provider or model settings.</div>
                     </div>
 
                     <div class="card full-span">
                         <span class="card-header">Persona</span>
+                        <div class="form-group" style="margin-bottom: 14px;">
+                            <label class="form-label">AI Persona Assistant</label>
+                            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                <input type="text" class="form-control" id="persona-prompt-input" style="flex: 1; min-width: 250px;" placeholder="Tell AI what persona you need (e.g. 'A friendly pirate dwarf miner who loves gold')..." />
+                                <button id="generate-persona-btn" type="button" class="btn" style="white-space: nowrap; display: flex; align-items: center; gap: 6px;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+                                    Create Persona
+                                </button>
+                                <button id="improve-persona-btn" type="button" class="btn secondary" style="white-space: nowrap; display: flex; align-items: center; gap: 6px;">
+                                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                                    Improve Persona
+                                </button>
+                            </div>
+                            <div id="persona-status-msg" style="font-size: 0.8rem; margin-top: 6px; display: none;"></div>
+                        </div>
                         <div class="form-group">
                             <label class="form-label">Current Persona System Prompt</label>
                             <textarea class="form-control persona-prompt" id="settings-persona">Loading persona...</textarea>
@@ -1018,16 +1150,32 @@
         const navItems = document.querySelectorAll('.nav-item');
         const tabPanes = document.querySelectorAll('.tab-pane');
 
+        function openKnowledgeWindow() {
+            if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+                window.__TAURI__.core.invoke('open_knowledge_window').catch(() => {
+                    window.open('/knowledge.html', 'KnowledgeWindow', 'width=800,height=600,menubar=no,toolbar=no');
+                });
+            } else {
+                window.open('/knowledge.html', 'KnowledgeWindow', 'width=800,height=600,menubar=no,toolbar=no');
+            }
+        }
+
         navItems.forEach(item => {
             item.addEventListener('click', () => {
+                const targetTab = item.getAttribute('data-tab');
+                if (targetTab === 'knowledge') {
+                    openKnowledgeWindow();
+                    return;
+                }
+
                 // Remove active classes
                 navItems.forEach(n => n.classList.remove('active'));
                 tabPanes.forEach(p => p.classList.remove('active'));
 
                 // Set current item active
                 item.classList.add('active');
-                const targetTab = item.getAttribute('data-tab');
-                document.getElementById(`tab-${targetTab}`).classList.add('active');
+                const pane = document.getElementById(`tab-${targetTab}`);
+                if (pane) pane.classList.add('active');
             });
         });
 
@@ -1062,10 +1210,110 @@
         const settingsOwner = document.getElementById('settings-owner');
         const settingsUsername = document.getElementById('settings-username');
         const settingsProvider = document.getElementById('settings-provider');
+        const settingsApiBase = document.getElementById('settings-api-base');
         const settingsModel = document.getElementById('settings-model');
         const settingsApiKey = document.getElementById('settings-api-key');
         const settingsPersona = document.getElementById('settings-persona');
         const saveSettingsBtn = document.getElementById('save-settings-btn');
+
+        // Persona Assistant Controls
+        const personaPromptInput = document.getElementById('persona-prompt-input');
+        const generatePersonaBtn = document.getElementById('generate-persona-btn');
+        const improvePersonaBtn = document.getElementById('improve-persona-btn');
+        const personaStatusMsg = document.getElementById('persona-status-msg');
+
+        const testProviderBtn = document.getElementById('test-provider-btn');
+        const providerStatusMsg = document.getElementById('provider-status-msg');
+
+        const providerBases = {
+            openrouter: 'https://openrouter.ai/api/v1',
+            openai: 'https://api.openai.com/v1',
+            ollama: 'http://localhost:11434/v1',
+            lmstudio: 'http://localhost:1234/v1',
+            groq: 'https://api.groq.com/openai/v1',
+            anthropic: 'https://api.anthropic.com/v1',
+            deepseek: 'https://api.deepseek.com/v1',
+            together: 'https://api.together.xyz/v1',
+            localai: 'http://localhost:8080/v1',
+            vllm: 'http://localhost:8000/v1',
+            mistral: 'https://api.mistral.ai/v1',
+            gemini: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+            xai: 'https://api.x.ai/v1',
+            perplexity: 'https://api.perplexity.ai',
+            custom: ''
+        };
+
+        const providerModels = {
+            openrouter: 'openai/gpt-4o-mini',
+            openai: 'gpt-4o-mini',
+            ollama: 'llama3',
+            lmstudio: 'local-model',
+            groq: 'llama-3.3-70b-versatile',
+            anthropic: 'claude-3-5-haiku-20241022',
+            deepseek: 'deepseek-chat',
+            together: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+            localai: 'gpt-3.5-turbo',
+            vllm: 'default',
+            mistral: 'mistral-small-latest',
+            gemini: 'gemini-2.0-flash',
+            xai: 'grok-beta',
+            perplexity: 'sonar',
+            custom: 'gpt-4o-mini'
+        };
+
+        if (settingsProvider) {
+            settingsProvider.addEventListener('change', () => {
+                const selected = settingsProvider.value.toLowerCase();
+                if (providerBases[selected] !== undefined) {
+                    settingsApiBase.placeholder = providerBases[selected] || 'https://...';
+                    if (!settingsApiBase.value || Object.values(providerBases).includes(settingsApiBase.value)) {
+                        settingsApiBase.value = providerBases[selected];
+                    }
+                }
+                if (providerModels[selected] !== undefined) {
+                    settingsModel.placeholder = `e.g. ${providerModels[selected]}`;
+                    if (!settingsModel.value || Object.values(providerModels).includes(settingsModel.value)) {
+                        settingsModel.value = providerModels[selected];
+                    }
+                }
+            });
+        }
+
+        if (testProviderBtn) {
+            testProviderBtn.addEventListener('click', async () => {
+                providerStatusMsg.style.display = 'block';
+                providerStatusMsg.style.color = 'var(--text-secondary)';
+                providerStatusMsg.innerText = '⚡ Testing provider connection...';
+                testProviderBtn.disabled = true;
+
+                try {
+                    const res = await fetch('/api/provider/test', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            provider: settingsProvider.value.trim(),
+                            apiBase: settingsApiBase.value.trim(),
+                            model: settingsModel.value.trim(),
+                            apiKey: settingsApiKey.value.trim()
+                        })
+                    });
+
+                    const data = await res.json();
+                    if (data.success) {
+                        providerStatusMsg.style.color = '#4caf50';
+                        providerStatusMsg.innerText = `✅ ${data.message}`;
+                    } else {
+                        providerStatusMsg.style.color = 'var(--accent-red)';
+                        providerStatusMsg.innerText = `❌ ${data.message}`;
+                    }
+                } catch (err) {
+                    providerStatusMsg.style.color = 'var(--accent-red)';
+                    providerStatusMsg.innerText = `❌ Request error: ${err.message}`;
+                } finally {
+                    testProviderBtn.disabled = false;
+                }
+            });
+        }
 
         socket.on('state', (state) => {
             if (!state || Object.keys(state).length === 0) return;
@@ -1103,28 +1351,319 @@
             if (state.owner && document.activeElement !== settingsOwner) settingsOwner.value = state.owner;
             if (state.username && document.activeElement !== settingsUsername) settingsUsername.value = state.username;
             if (typeof state.provider === 'string' && document.activeElement !== settingsProvider) settingsProvider.value = state.provider;
+            if (typeof state.apiBase === 'string' && document.activeElement !== settingsApiBase) settingsApiBase.value = state.apiBase;
             if (typeof state.model === 'string' && document.activeElement !== settingsModel) settingsModel.value = state.model;
             if (typeof state.apiKey === 'string' && document.activeElement !== settingsApiKey) settingsApiKey.value = state.apiKey;
             if (state.persona && document.activeElement !== settingsPersona) settingsPersona.value = state.persona;
 
             // Inventory Rendering
-            if (state.inventory && state.inventory.length > 0) {
-                let html = '<div class="inventory-grid">';
-                state.inventory.forEach(item => {
-                    html += `
-                        <div class="inventory-card">
-                            <span class="inv-slot">Slot ${item.slot}</span>
-                            <span class="inv-name" title="${item.name}">${item.name.replace(/_/g, ' ')}</span>
-                            <span class="inv-count">${item.count}</span>
-                        </div>
-                    `;
-                });
-                html += '</div>';
-                inventoryContainer.innerHTML = html;
-            } else {
-                inventoryContainer.innerHTML = '<div class="empty-inv">Inventory is empty</div>';
+            if (state.inventory) {
+                renderInventoryGrid(state.inventory);
             }
         });
+
+        // ─── 3D Block Atlas & Isometric Renderer ───────────────────────────
+        const blockAtlas = { blocks: {}, frames: {} };
+        const textureImgCache = new Map();
+        let lastInventoryState = [];
+
+        async function fetchTextureAtlas() {
+            try {
+                const endpoints = [
+                    '/api/textures/atlas.json',
+                    '/api/textures/block/block.json',
+                    '/api/textures/tools/tools.json',
+                    '/api/textures/food/food.json',
+                    '/api/textures/items/items.json'
+                ];
+                for (const url of endpoints) {
+                    try {
+                        const res = await fetch(url);
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (data.blocks) {
+                                Object.assign(blockAtlas.blocks, data.blocks);
+                            }
+                            if (data.frames) {
+                                Object.assign(blockAtlas.frames, data.frames);
+                            }
+                        }
+                    } catch (err) {}
+                }
+                if (lastInventoryState && lastInventoryState.length > 0) {
+                    renderInventoryGrid(lastInventoryState);
+                }
+            } catch (e) {
+                console.error('Failed to load texture atlas metadata:', e);
+            }
+        }
+        fetchTextureAtlas();
+
+        function loadTextureImage(filename) {
+            if (!filename) return Promise.resolve(null);
+            if (textureImgCache.has(filename)) return Promise.resolve(textureImgCache.get(filename));
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    textureImgCache.set(filename, img);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    resolve(null);
+                };
+                img.src = `/textures/${filename}`;
+            });
+        }
+
+        function resolveItemTextures(itemName) {
+            const clean = String(itemName || '').toLowerCase().trim().replace(/\s+/g, '_');
+            const blocks = blockAtlas.blocks || {};
+            const frames = blockAtlas.frames || {};
+
+            const blockEntry = blocks[clean] || blocks[`${clean}_block`] || {};
+
+            let topName = blockEntry.top || blockEntry.default || clean;
+            let leftName = blockEntry.front || blockEntry.side || blockEntry.default || clean;
+            let rightName = blockEntry.side || blockEntry.default || clean;
+
+            let topFile = (frames[topName] && frames[topName].file) ? frames[topName].file : `${topName}.png`;
+            let leftFile = (frames[leftName] && frames[leftName].file) ? frames[leftName].file : `${leftName}.png`;
+            let rightFile = (frames[rightName] && frames[rightName].file) ? frames[rightName].file : `${rightName}.png`;
+
+            return { topFile, leftFile, rightFile };
+        }
+
+        async function draw3DBlockOnCanvas(canvas, itemName) {
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+
+            const { topFile, leftFile, rightFile } = resolveItemTextures(itemName);
+
+            const [topImg, leftImg, rightImg] = await Promise.all([
+                loadTextureImage(topFile),
+                loadTextureImage(leftFile),
+                loadTextureImage(rightFile)
+            ]);
+
+            ctx.clearRect(0, 0, w, h);
+            ctx.imageSmoothingEnabled = false;
+
+            const cleanName = itemName.toLowerCase();
+            const isBlockLike = topFile.includes('_top') || topFile.includes('block') || topFile.includes('log') || 
+                                topFile.includes('stone') || topFile.includes('ore') || topFile.includes('planks') || 
+                                topFile.includes('dirt') || topFile.includes('grass') || topFile.includes('sand') || 
+                                topFile.includes('gravel') || topFile.includes('terracotta') || topFile.includes('concrete') || 
+                                topFile.includes('glass') || topFile.includes('wool') || topFile.includes('chest') || 
+                                topFile.includes('furnace') || topFile.includes('anvil') || topFile.includes('table') || 
+                                topFile.includes('obsidian') || topFile.includes('leaves') || topFile.includes('tnt') || 
+                                topFile.includes('brick') || topFile.includes('basalt') || topFile.includes('quartz') ||
+                                topFile.includes('deepslate') || topFile.includes('netherrack') || topFile.includes('sandstone') ||
+                                cleanName.includes('block') || cleanName.includes('ore') || cleanName.includes('log') ||
+                                cleanName.includes('planks') || cleanName.includes('dirt') || cleanName.includes('stone');
+
+            // Render 2D Item Sprite if non-block item
+            if (!isBlockLike && topImg) {
+                const imgSize = w * 0.65;
+                ctx.save();
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+                ctx.shadowBlur = 8;
+                ctx.shadowOffsetY = 4;
+                ctx.drawImage(topImg, (w - imgSize) / 2, (h - imgSize) / 2, imgSize, imgSize);
+                ctx.restore();
+                return;
+            }
+
+            const size = w * 0.32;
+            const cx = w / 2;
+            const cy = h / 2 - size * 0.15;
+            const isoH = size * 0.5;
+            const sideH = size * 0.95;
+
+            // 1. TOP FACE (Diamond)
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.lineTo(cx, cy + isoH);
+            ctx.lineTo(cx - size, cy);
+            ctx.closePath();
+            ctx.clip();
+
+            if (topImg) {
+                ctx.translate(cx, cy - isoH);
+                ctx.scale(1, 0.5);
+                ctx.rotate(Math.PI / 4);
+                const diag = size * 1.414;
+                ctx.drawImage(topImg, -diag / 2, 0, diag, diag);
+            } else {
+                ctx.fillStyle = '#8e9aaf';
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Top Light Overlay
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.lineTo(cx, cy + isoH);
+            ctx.lineTo(cx - size, cy);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+            ctx.fill();
+            ctx.restore();
+
+            // 2. LEFT FACE (Front/Side)
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx - size, cy);
+            ctx.lineTo(cx, cy + isoH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.lineTo(cx - size, cy + sideH);
+            ctx.closePath();
+            ctx.clip();
+
+            if (leftImg) {
+                ctx.transform(1, 0.5, 0, 1, cx - size, cy);
+                ctx.drawImage(leftImg, 0, 0, size, sideH);
+            } else {
+                ctx.fillStyle = '#5c677d';
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Left Shadow Overlay
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx - size, cy);
+            ctx.lineTo(cx, cy + isoH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.lineTo(cx - size, cy + sideH);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+            ctx.fill();
+            ctx.restore();
+
+            // 3. RIGHT FACE (Side)
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy + isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.lineTo(cx + size, cy + sideH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.closePath();
+            ctx.clip();
+
+            if (rightImg) {
+                ctx.transform(1, -0.5, 0, 1, cx, cy + isoH);
+                ctx.drawImage(rightImg, 0, 0, size, sideH);
+            } else {
+                ctx.fillStyle = '#333d47';
+                ctx.fill();
+            }
+            ctx.restore();
+
+            // Right Deep Shadow Overlay
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(cx, cy + isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.lineTo(cx + size, cy + sideH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+            ctx.fill();
+            ctx.restore();
+
+            // 4. Wireframe Outlines
+            ctx.save();
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.lineTo(cx + size, cy + sideH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.lineTo(cx - size, cy + sideH);
+            ctx.lineTo(cx - size, cy);
+            ctx.closePath();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy + isoH);
+            ctx.lineTo(cx, cy + isoH + sideH);
+            ctx.moveTo(cx, cy + isoH);
+            ctx.lineTo(cx - size, cy);
+            ctx.moveTo(cx, cy + isoH);
+            ctx.lineTo(cx + size, cy);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        function renderInventoryGrid(items) {
+            lastInventoryState = items || [];
+            const inventoryContainer = document.getElementById('inventory-container');
+            const searchInput = document.getElementById('inventory-search-input');
+            const countBadge = document.getElementById('inventory-count-badge');
+
+            if (!inventoryContainer) return;
+
+            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+
+            const filtered = (items || []).filter(item => {
+                if (!query) return true;
+                return item.name.toLowerCase().includes(query) || String(item.slot).includes(query);
+            });
+
+            if (countBadge) {
+                countBadge.innerText = `${(items || []).length} items (${filtered.length} shown)`;
+            }
+
+            if (!filtered || filtered.length === 0) {
+                inventoryContainer.innerHTML = `<div class="empty-inv">${(!items || items.length === 0) ? 'Inventory is empty' : 'No matching items found'}</div>`;
+                return;
+            }
+
+            let html = '<div class="inventory-grid">';
+            filtered.forEach(item => {
+                const displayName = item.name.replace(/_/g, ' ');
+                html += `
+                    <div class="inventory-card" title="${displayName} (Slot ${item.slot})">
+                        <div class="inv-header">
+                            <span class="inv-slot">Slot ${item.slot}</span>
+                        </div>
+                        <div class="inv-block-preview">
+                            <canvas class="inv-3d-canvas" data-item-name="${item.name}" width="72" height="72"></canvas>
+                        </div>
+                        <div class="inv-footer">
+                            <span class="inv-name">${displayName}</span>
+                            <span class="inv-count">x${item.count}</span>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            inventoryContainer.innerHTML = html;
+
+            // Render 3D isometric block image for each canvas
+            const canvases = inventoryContainer.querySelectorAll('.inv-3d-canvas');
+            canvases.forEach(canvas => {
+                const name = canvas.getAttribute('data-item-name');
+                if (name) {
+                    draw3DBlockOnCanvas(canvas, name);
+                }
+            });
+        }
+
+        const invSearchInput = document.getElementById('inventory-search-input');
+        if (invSearchInput) {
+            invSearchInput.addEventListener('input', () => {
+                renderInventoryGrid(lastInventoryState);
+            });
+        }
 
         // Trigger console command helper
         function triggerCommand(cmd) {
@@ -1164,11 +1703,74 @@
                 owner: settingsOwner.value.trim(),
                 username: settingsUsername.value.trim(),
                 provider: settingsProvider.value.trim(),
+                apiBase: settingsApiBase ? settingsApiBase.value.trim() : '',
                 model: settingsModel.value.trim(),
                 apiKey: settingsApiKey.value.trim(),
                 persona: settingsPersona.value
             });
         });
+
+        async function handlePersonaAction(action) {
+            const userPrompt = personaPromptInput ? personaPromptInput.value.trim() : '';
+            const currentPersonaText = settingsPersona ? settingsPersona.value : '';
+
+            if (action === 'generate' && !userPrompt) {
+                personaStatusMsg.style.display = 'block';
+                personaStatusMsg.style.color = 'var(--accent-red)';
+                personaStatusMsg.innerText = 'Please enter a description for the persona in the input field above.';
+                return;
+            }
+
+            if (action === 'improve' && (!currentPersonaText || currentPersonaText.trim() === '' || currentPersonaText.trim() === 'No custom persona set.')) {
+                personaStatusMsg.style.display = 'block';
+                personaStatusMsg.style.color = 'var(--accent-red)';
+                personaStatusMsg.innerText = 'Please enter or generate a persona prompt first before improving it.';
+                return;
+            }
+
+            personaStatusMsg.style.display = 'block';
+            personaStatusMsg.style.color = 'var(--text-secondary)';
+            personaStatusMsg.innerText = action === 'generate' ? '✨ Generating persona with AI...' : '🚀 Improving persona with AI...';
+
+            if (generatePersonaBtn) generatePersonaBtn.disabled = true;
+            if (improvePersonaBtn) improvePersonaBtn.disabled = true;
+
+            try {
+                const res = await fetch('/api/persona/process', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action,
+                        prompt: userPrompt,
+                        currentPersona: currentPersonaText
+                    })
+                });
+
+                const data = await res.json();
+                if (!res.ok || data.error) {
+                    throw new Error(data.error || 'Failed to process persona');
+                }
+
+                settingsPersona.value = data.persona;
+                personaStatusMsg.style.color = '#4caf50';
+                personaStatusMsg.innerText = action === 'generate' 
+                    ? '✨ Persona generated! Click "Save Settings" to save to configuration.' 
+                    : '🚀 Persona improved! Click "Save Settings" to save to configuration.';
+            } catch (err) {
+                personaStatusMsg.style.color = 'var(--accent-red)';
+                personaStatusMsg.innerText = `Error: ${err.message}`;
+            } finally {
+                if (generatePersonaBtn) generatePersonaBtn.disabled = false;
+                if (improvePersonaBtn) improvePersonaBtn.disabled = false;
+            }
+        }
+
+        if (generatePersonaBtn) {
+            generatePersonaBtn.addEventListener('click', () => handlePersonaAction('generate'));
+        }
+        if (improvePersonaBtn) {
+            improvePersonaBtn.addEventListener('click', () => handlePersonaAction('improve'));
+        }
 
         stopBtn.addEventListener('click', () => {
             socket.emit('stop');
