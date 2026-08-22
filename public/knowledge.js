@@ -14,7 +14,6 @@
         document.body.classList.add('tauri-active');
     }
 
-    var toggleSidebarBtn = document.getElementById('titlebar-toggle-sidebar');
     var minBtn = document.getElementById('titlebar-minimize');
     var maxBtn = document.getElementById('titlebar-maximize');
     var closeBtn = document.getElementById('titlebar-close');
@@ -30,16 +29,6 @@
             maxIcon.innerHTML = '<rect x="1.5" y="1.5" width="9" height="9" />';
             if (maxBtn) maxBtn.title = "Maximize";
         }
-    }
-
-    if (toggleSidebarBtn) {
-        toggleSidebarBtn.addEventListener('click', function(e) {
-            e.stopPropagation();
-            var mainSidebar = document.querySelector('.sidebar');
-            if (mainSidebar) {
-                mainSidebar.classList.toggle('collapsed');
-            }
-        });
     }
 
     if (minBtn) {
@@ -219,7 +208,6 @@ function escapeHtml(str) {
 
 function initMdBook() {
     const sidebar = document.getElementById('mdbook-sidebar');
-    const toggleBtn = document.getElementById('btn-toggle-sidebar');
     const titlebarToggleBtn = document.getElementById('titlebar-toggle-sidebar');
     const resizer = document.getElementById('sidebar-resizer');
 
@@ -229,11 +217,50 @@ function initMdBook() {
         }
     }
 
-    if (toggleBtn) toggleBtn.addEventListener('click', toggleSidebar);
-    if (titlebarToggleBtn) titlebarToggleBtn.addEventListener('click', toggleSidebar);
+    // Staged restore while viewing the Knowledge panel:
+    // 1st click expands the reader sidebar, 2nd click expands the main app sidebar.
+    function handleSidebarToggle(e) {
+        if (e) e.stopPropagation();
+        const kbPane = document.getElementById('tab-knowledge');
+        const mainSidebar = document.querySelector('.sidebar');
+        const kbActive = !!(kbPane && kbPane.classList.contains('active'));
+
+        if (kbActive && sidebar) {
+            if (sidebar.classList.contains('collapsed')) {
+                sidebar.classList.remove('collapsed');
+                return;
+            }
+            if (mainSidebar && mainSidebar.classList.contains('collapsed')) {
+                mainSidebar.classList.remove('collapsed');
+                return;
+            }
+            sidebar.classList.add('collapsed');
+            return;
+        }
+
+        if (mainSidebar) {
+            mainSidebar.classList.toggle('collapsed');
+        } else if (sidebar) {
+            sidebar.classList.toggle('collapsed');
+        }
+    }
+
+    if (titlebarToggleBtn) titlebarToggleBtn.addEventListener('click', handleSidebarToggle);
 
     document.addEventListener('keydown', (e) => {
-        if (e.key.toLowerCase() === 's' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+        const isFormField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+        if (isFormField) return;
+
+        // Alt+S toggles the MAIN app sidebar only (not the knowledge reader sidebar)
+        if (e.altKey && e.key.toLowerCase() === 's') {
+            e.preventDefault();
+            const mainSidebar = document.querySelector('.sidebar');
+            if (mainSidebar) mainSidebar.classList.toggle('collapsed');
+            return;
+        }
+
+        // S toggles the knowledge reader sidebar
+        if (e.key.toLowerCase() === 's') {
             toggleSidebar();
         }
     });
