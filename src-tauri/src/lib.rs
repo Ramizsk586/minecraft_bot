@@ -3,14 +3,18 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use tauri::{
     menu::{MenuBuilder, MenuEvent},
-    Emitter, Manager, PhysicalPosition, WebviewWindow,
+    Emitter, LogicalPosition, Manager, WebviewWindow,
 };
+use tauri_plugin_clipboard_manager::ClipboardExt;
 
 // ── Managed state ──────────────────────────────────────────────────────
 struct ServerProcess(Mutex<Option<Child>>);
 struct WindowZoom(Mutex<f64>);
 
 const CONTEXT_MENU_INSPECT_ID: &str = "context_inspect";
+const CONTEXT_MENU_MINIMIZE_ID: &str = "context_minimize";
+const CONTEXT_MENU_MAXIMIZE_ID: &str = "context_maximize";
+const CONTEXT_MENU_CLOSE_ID: &str = "context_close";
 
 // ── Server process lifecycle ───────────────────────────────────────────
 
@@ -307,8 +311,10 @@ fn show_context_menu(app: tauri::AppHandle, x: f64, y: f64) -> Result<(), String
         .get_webview_window("main")
         .ok_or_else(|| "Main window not found".to_string())?;
     let menu = build_context_menu(&window).map_err(|err| err.to_string())?;
+    // clientX/clientY from JS are logical (CSS) pixels; LogicalPosition lets
+    // Tauri convert to physical pixels using the window's DPI scale factor.
     window
-        .popup_menu_at(&menu, PhysicalPosition::new(x, y))
+        .popup_menu_at(&menu, LogicalPosition::new(x, y))
         .map_err(|err| err.to_string())
 }
 
@@ -351,30 +357,84 @@ fn install_context_menu_bridge(window: &WebviewWindow) {
 }
 
 fn build_context_menu(window: &WebviewWindow) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let is_maximized = window.is_maximized().unwrap_or(false);
+    let maximize_label = if is_maximized { "Restore" } else { "Maximize" };
+
     MenuBuilder::new(window)
         .copy_with_text("Copy")
         .paste_with_text("Paste")
-        .cut_with_text("Cut")
+        .separator()
+        .text(CONTEXT_MENU_MINIMIZE_ID, "Minimize")
+        .text(CONTEXT_MENU_MAXIMIZE_ID, maximize_label)
+        .text(CONTEXT_MENU_CLOSE_ID, "Close")
         .separator()
         .text(CONTEXT_MENU_INSPECT_ID, "Inspect")
         .build()
+}
+
+fn paste_script(text: &str) -> String {
+    // serde_json string escaping produces a valid JS string literal
+    let literal = serde_json::to_string(text).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        r#"(() => {{
+  const text = {literal};
+  const el = document.activeElement;
+  if (!el) return;
+  if (el.isContentEditable) {{
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {{
+      sel.deleteFromDocument();
+      sel.getRangeAt(0).insertNode(document.createTextNode(text));
+      sel.collapseToEnd();
+    }} else {{
+      el.textContent += text;
+    }}
+    el.dispatchEvent(new InputEvent('input', {{ bubbles: true }}));
+    return;
+  }}
+  const tag = el.tagName;
+  if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
+  const start = typeof el.selectionStart === 'number' ? el.selectionStart : el.value.length;
+  const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
+  el.value = el.value.slice(0, start) + text + el.value.slice(end);
+  const caret = start + text.length;
+  try {{ el.setSelectionRange(caret, caret); }} catch (e) {{}}
+  el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+}})();"#
+    )
 }
 
 fn handle_context_menu_event(window: &WebviewWindow, event: &MenuEvent) {
     let event_id = event.id().0.as_str();
     match event_id {
         "copy" => {
-            let _ = window.eval("document.execCommand('copy');");
-        }
-        "paste" => {
-            let _ = window.eval("document.execCommand('paste');");
+            let _ = window.eval("try { document.execCommand('copy'); } catch (e) {}");
         }
         "cut" => {
-            let _ = window.eval("document.execCommand('cut');");
+            let _ = window.eval("try { document.execCommand('cut'); } catch (e) {}");
+        }
+        "paste" => {
+            let text = window.app_handle().clipboard().read_text().unwrap_or_default();
+            if !text.is_empty() {
+                let _ = window.eval(&paste_script(&text));
+            }
         }
         CONTEXT_MENU_INSPECT_ID => {
             #[cfg(debug_assertions)]
             window.open_devtools();
+        }
+        CONTEXT_MENU_MINIMIZE_ID => {
+            let _ = window.minimize();
+        }
+        CONTEXT_MENU_MAXIMIZE_ID => {
+            if window.is_maximized().unwrap_or(false) {
+                let _ = window.unmaximize();
+            } else {
+                let _ = window.maximize();
+            }
+        }
+        CONTEXT_MENU_CLOSE_ID => {
+            let _ = window.close();
         }
         _ => {}
     }
@@ -388,6 +448,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             app.manage(WindowZoom(Mutex::new(1.0)));
 
@@ -418,6 +479,13 @@ pub fn run() {
             });
 
             Ok(())
+        })
+        .on_page_load(|window, payload| {
+            // Re-inject the context-menu bridge after every navigation/reload,
+            // since eval'd listeners don't survive a new document.
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                let _ = window.eval(context_menu_script());
+            }
         })
         .on_window_event(|window, event| {
             let app = window.app_handle();

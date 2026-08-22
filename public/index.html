@@ -692,7 +692,7 @@
 
     <div class="app-container">
         <!-- Custom Titlebar (visible only in Tauri desktop mode) -->
-        <div class="custom-titlebar" id="custom-titlebar">
+        <div class="custom-titlebar" id="custom-titlebar" data-tauri-drag-region>
             <span class="titlebar-text">Minecraft Bot Manager</span>
             <div class="titlebar-controls">
                 <button class="titlebar-btn" id="titlebar-minimize" title="Minimize">
@@ -1398,6 +1398,14 @@
                         maximizeIcon.innerHTML =
                             '<rect x="1.5" y="1.5" width="9" height="9" />';
                     }
+                });
+
+                // Drag window by left-clicking empty areas of the sidebar
+                // (nav buttons and other controls remain clickable)
+                document.querySelector('.sidebar').addEventListener('mousedown', function (e) {
+                    if (e.button !== 0) return;
+                    if (e.target.closest('button, a, input, select, textarea')) return;
+                    window.__TAURI__.window.getCurrentWindow().startDragging();
                 });
             }
         })();
