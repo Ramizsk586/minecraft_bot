@@ -39,6 +39,8 @@ const ACTION_SPECS = {
   // INVENTORY & CHESTS
   deposit:         { group: 'INVENTORY', summary: 'deposit items into a nearby chest', params: [['item', 'item'], ['count', 'num']] },
   deposit_all:     { group: 'INVENTORY', summary: 'deposit everything into a chest, keeping essentials', params: [['keep', 'list']] },
+  inventory_cleanup:{ group: 'INVENTORY', summary: 'clean inventory by depositing or tossing surplus items', params: [] },
+  drop_items:      { group: 'INVENTORY', summary: 'drop specific items or unneeded surplus items from inventory', params: [['item', 'str'], ['count', 'num'], ['unneeded_only', 'bool']], defaults: { count: 64, unneeded_only: false } },
   withdraw:        { group: 'INVENTORY', summary: 'take items from a nearby chest', params: [['item', 'item'], ['count', 'num']] },
   inventory_list:  { group: 'INVENTORY', summary: 'report current inventory contents', params: [] },
   sort_inventory:  { group: 'INVENTORY', summary: 'organize inventory slots', params: [] },
@@ -72,7 +74,7 @@ const GROUP_ORDER = ['BASIC', 'META', 'BUILDING', 'MINING', 'INVENTORY', 'FARMIN
 const CORE_ACTIONS = new Set([
   'chat', 'goto', 'stop', 'craft', 'sequence',
   'mine', 'chop_tree', 'gather_wood',
-  'build_house', 'hunt', 'auto_eat', 'inventory_list',
+  'build_house', 'hunt', 'auto_eat', 'inventory_list', 'drop_items',
 ]);
 
 // Fields that reference game ids and should be validated/typo-repaired.

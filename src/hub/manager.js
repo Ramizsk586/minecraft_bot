@@ -21,6 +21,14 @@ function serialize() {
     online: !!a.socket,
     agentId: a.meta.agentId,
     startedAt: a.meta.startedAt,
+    status: a.status || {
+      health: null,
+      food: null,
+      inGame: false,
+      position: { x: 0, y: 0, z: 0 },
+      currentTask: 'Idle',
+      inventory: []
+    }
   }));
 }
 
@@ -108,6 +116,19 @@ function stopAgent(name) {
   return { ok: true, name };
 }
 
+function deleteAgent(name) {
+  if (!agents.has(name)) {
+    return { ok: false, error: `"${name}" does not exist.` };
+  }
+  const entry = agents.get(name);
+  if (entry && entry.proc && entry.proc.exitCode === null) {
+    stopAgent(name);
+  }
+  agents.delete(name);
+  broadcastList();
+  return { ok: true, name };
+}
+
 function restartAgent(name) {
   const entry = agents.get(name);
   const agentId = entry?.meta?.agentId;
@@ -159,6 +180,28 @@ function bind({ io, token }) {
     console.log(`[Hub] Agent "${name}" connected.`);
     broadcastList();
 
+    socket.on('agent-status', (statusData) => {
+      if (entry) {
+        entry.status = {
+          health: statusData.health ?? null,
+          food: statusData.food ?? null,
+          inGame: !!statusData.inGame,
+          position: statusData.position || { x: 0, y: 0, z: 0 },
+          currentTask: statusData.currentTask || 'Idle',
+          inventory: statusData.inventory || []
+        };
+        broadcastList();
+      }
+    });
+
+    socket.on('broadcast-landmark', (data) => {
+      hubNamespace.emit('landmark-shared', data);
+    });
+
+    socket.on('request-resource', (data) => {
+      socket.broadcast.emit('resource-requested', data);
+    });
+
     socket.on('disconnect', () => {
       if (entry.socket === socket) entry.socket = null;
       console.log(`[Hub] Agent "${name}" disconnected.`);
@@ -171,6 +214,7 @@ module.exports = {
   bind,
   startAgent,
   stopAgent,
+  deleteAgent,
   restartAgent,
   sendToBot,
   list: serialize,

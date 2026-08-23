@@ -439,9 +439,75 @@
         .btn:hover { opacity: 0.9; }
         .btn.stop { background: var(--accent-red); }
         .btn.secondary { background: var(--accent-blue); }
+        .btn.danger {
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+            border: 1px solid rgba(239, 68, 68, 0.4);
+        }
+        .btn.danger:hover {
+            background: #ef4444;
+            color: white;
+        }
         .btn:disabled {
             opacity: 0.45;
             cursor: not-allowed;
+        }
+
+        /* Bot Profile Selector & Multi Bot Cards */
+        .bot-profile-selector {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .profile-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .profile-pill:hover {
+            background: rgba(255, 255, 255, 0.07);
+            color: var(--text-primary);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .profile-pill.active {
+            background: rgba(139, 92, 246, 0.15);
+            color: #a78bfa;
+            border-color: var(--accent-purple);
+            font-weight: 600;
+            box-shadow: 0 0 12px rgba(139, 92, 246, 0.25);
+        }
+
+        .profile-pill .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .agent-vitals-box {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+            padding: 10px 12px;
+            background: rgba(0, 0, 0, 0.25);
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
+            font-size: 0.78rem;
         }
 
         /* Inventory Grid */
@@ -923,7 +989,10 @@
         <main class="main-content">
             <!-- 1. Dashboard Tab -->
             <section id="tab-dashboard" class="tab-pane active">
-                <h1 class="page-title" id="bot-name-title">Bot Dashboard</h1>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px;">
+                    <h1 class="page-title" id="bot-name-title" style="margin-bottom: 0;">Bot Dashboard</h1>
+                    <div id="home-bot-profiles" class="bot-profile-selector" style="margin-bottom: 0; display: none;"></div>
+                </div>
                 <div class="dashboard-grid">
                     <div class="card">
                         <span class="card-header">Vitals & Status</span>
@@ -962,40 +1031,37 @@
                         </div>
                     </div>
                 </div>
-
-                <div class="card">
-                    <span class="card-header">Quick Action Panel</span>
-                    <div style="display: flex; gap: 12px; max-width: 400px;">
-                        <button id="start-btn" class="btn secondary">Start Bot</button>
-                        <button id="stop-btn" class="btn stop">Halt Pathfinder & Stop Task</button>
-                    </div>
-                </div>
-
-
             </section>
 
             <!-- 1b. Multi Bot Tab -->
             <section id="tab-agents" class="tab-pane">
-                <h1 class="page-title">Multi Bot Manager</h1>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 20px; gap: 12px;">
+                    <h1 class="page-title" style="margin-bottom: 0;">Multi Bot Manager</h1>
+                    <span class="profile-pill active" style="margin-bottom: 0;">
+                        <span class="dot" style="background:#2ecc71;"></span>
+                        <span id="agents-count-label">0 Agents Active</span>
+                    </span>
+                </div>
 
-                <div class="card" style="margin-bottom: 16px;">
+                <div class="card" style="margin-bottom: 20px;">
                     <span class="card-header">Spawn New Agent</span>
-                    <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 14px 0;">
-                        Each agent runs as its own bot process with isolated memory and joins the same Minecraft
-                        server under its own name. Message any agent below to command it directly.
-                    </p>
-                    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
-                        <input id="agent-name-input" type="text" placeholder="Agent name e.g. Bob" maxlength="16"
-                               style="background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-primary); padding: 10px 14px; border-radius: 6px; width: 240px;" />
-                        <button id="agent-start-btn" class="btn secondary">Start Agent</button>
-                        <button id="agents-refresh-btn" class="btn secondary" style="opacity: 0.8;">Refresh</button>
+                    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px;">
+                        <input id="agent-name-input" type="text" class="cmd-input" placeholder="Agent name e.g. Bob" maxlength="16" style="width: 240px; min-width: 180px;" />
+                        <button id="agent-start-btn" class="btn" style="display: inline-flex; align-items: center; gap: 6px;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+                            Start Agent
+                        </button>
+                        <button id="agents-refresh-btn" class="btn secondary" style="display: inline-flex; align-items: center; gap: 6px;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+                            Refresh
+                        </button>
                     </div>
-                    <div id="agent-spawn-status" style="font-size: 0.8rem; margin-top: 10px; display: none; color: var(--text-secondary);"></div>
+                    <div id="agent-spawn-status" style="font-size: 0.82rem; margin-top: 12px; display: none; color: var(--text-secondary); background: rgba(255,255,255,0.03); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border);"></div>
                 </div>
 
                 <div class="card">
                     <span class="card-header">Active Agents</span>
-                    <div id="agents-grid" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                    <div id="agents-grid" style="display: flex; flex-direction: column; gap: 14px; margin-top: 4px;"></div>
                 </div>
             </section>
 
@@ -1022,6 +1088,7 @@
                         <span id="inventory-count-badge" style="background: rgba(255,255,255,0.06); padding: 6px 12px; border-radius: 6px; font-size: 0.8rem; color: var(--text-secondary); font-family: var(--font-mono); white-space: nowrap;">0 items</span>
                     </div>
                 </div>
+                <div id="inventory-bot-profiles" class="bot-profile-selector"></div>
                 <div id="inventory-container">
                     <div class="empty-inv">No items in inventory</div>
                 </div>
@@ -1297,15 +1364,180 @@
             agentSpawnStatus.style.display = text ? 'block' : 'none';
         }
 
+        let latestMainBotState = null;
+        let latestAgentsList = [];
+        let selectedHomeBotName = null;
+        let selectedInventoryBotName = null;
+
+        function getBotStateByName(name) {
+            if (!name || name === 'Main Bot' || (latestMainBotState && name === (latestMainBotState.username || 'AIBot'))) {
+                return {
+                    name: (latestMainBotState && latestMainBotState.username) ? latestMainBotState.username : 'Main Bot',
+                    isMain: true,
+                    health: latestMainBotState ? (latestMainBotState.health ?? 20) : 0,
+                    food: latestMainBotState ? (latestMainBotState.food ?? 20) : 0,
+                    position: (latestMainBotState && latestMainBotState.position) ? latestMainBotState.position : { x: 0, y: 0, z: 0 },
+                    currentTask: (latestMainBotState && latestMainBotState.currentTask) ? latestMainBotState.currentTask : 'Idle',
+                    online: latestMainBotState ? latestMainBotState.botConnectionState === 'online' : false,
+                    inventory: (latestMainBotState && latestMainBotState.inventory) ? latestMainBotState.inventory : []
+                };
+            }
+            const agent = latestAgentsList.find(a => a.name === name);
+            if (agent) {
+                const st = agent.status || {};
+                return {
+                    name: agent.name,
+                    isMain: false,
+                    health: st.health ?? 20,
+                    food: st.food ?? 20,
+                    position: st.position || { x: 0, y: 0, z: 0 },
+                    currentTask: st.currentTask || 'Idle',
+                    online: agent.online || agent.running,
+                    inventory: st.inventory || []
+                };
+            }
+            return {
+                name: name,
+                isMain: false,
+                health: 0,
+                food: 0,
+                position: { x: 0, y: 0, z: 0 },
+                currentTask: 'Offline',
+                online: false,
+                inventory: []
+            };
+        }
+        function updateHomeDashboard() {
+            const homeProfilesContainer = document.getElementById('home-bot-profiles');
+            const allBotNames = [];
+            const mainName = (latestMainBotState && latestMainBotState.username) ? latestMainBotState.username : 'Main Bot';
+            const isMainOnline = latestMainBotState?.botConnectionState === 'online';
+
+            // Only list Main Bot if online or if no spawned agents exist
+            if (isMainOnline || latestAgentsList.length === 0) {
+                allBotNames.push({ name: mainName, online: isMainOnline, isMain: true });
+            }
+
+            for (const ag of latestAgentsList) {
+                allBotNames.push({ name: ag.name, online: ag.online || ag.running, isMain: false });
+            }
+
+            if (allBotNames.length === 0) {
+                allBotNames.push({ name: mainName, online: false, isMain: true });
+            }
+
+            if (!selectedHomeBotName || !allBotNames.some(b => b.name === selectedHomeBotName)) {
+                const firstOnline = allBotNames.find(b => b.online);
+                if (firstOnline) selectedHomeBotName = firstOnline.name;
+                else selectedHomeBotName = allBotNames[0].name;
+            }
+
+            // Show option to choose bot when > 1 bot, hide option when only 1 bot exists
+            if (homeProfilesContainer) {
+                if (allBotNames.length > 1) {
+                    homeProfilesContainer.innerHTML = '<span style="font-size:0.78rem; color:var(--text-secondary); margin-right:4px;">View Bot:</span>';
+                    for (const b of allBotNames) {
+                        const pill = document.createElement('button');
+                        pill.type = 'button';
+                        pill.className = `profile-pill ${b.name === selectedHomeBotName ? 'active' : ''}`;
+                        const dotColor = b.online ? '#2ecc71' : '#7f8c8d';
+                        pill.innerHTML = `<span class="dot" style="background:${dotColor}"></span>${b.name}`;
+                        pill.addEventListener('click', () => {
+                            selectedHomeBotName = b.name;
+                            updateHomeDashboard();
+                        });
+                        homeProfilesContainer.appendChild(pill);
+                    }
+                    homeProfilesContainer.style.display = 'flex';
+                } else {
+                    homeProfilesContainer.style.display = 'none';
+                }
+            }
+
+            const activeState = getBotStateByName(selectedHomeBotName);
+            if (botNameTitle) botNameTitle.innerText = `${activeState.name} Dashboard`;
+
+            const health = Math.round(activeState.health);
+            if (healthValue) healthValue.innerText = `${health}/20`;
+            if (healthBar) healthBar.style.width = `${Math.min(100, Math.max(0, (health / 20) * 100))}%`;
+
+            const food = Math.round(activeState.food);
+            if (foodValue) foodValue.innerText = `${food}/20`;
+            if (foodBar) foodBar.style.width = `${Math.min(100, Math.max(0, (food / 20) * 100))}%`;
+
+            if (coordsValue) coordsValue.innerText = `${activeState.position.x}, ${activeState.position.y}, ${activeState.position.z}`;
+            if (taskValue) taskValue.innerText = activeState.currentTask;
+
+            if (statusIndicator && statusText) {
+                statusIndicator.className = `status-dot ${activeState.online ? 'online' : 'offline'}`;
+                statusText.innerText = activeState.online ? 'Online' : 'Offline';
+            }
+        }
+
+        function updateInventoryProfiles() {
+            const invProfilesContainer = document.getElementById('inventory-bot-profiles');
+            const allBots = [];
+            const mainName = (latestMainBotState && latestMainBotState.username) ? latestMainBotState.username : 'Main Bot';
+            const mainInv = (latestMainBotState && latestMainBotState.inventory) ? latestMainBotState.inventory : [];
+            allBots.push({ name: mainName, count: mainInv.length, online: latestMainBotState?.botConnectionState === 'online', inventory: mainInv });
+
+            for (const ag of latestAgentsList) {
+                const agInv = ag.status?.inventory || [];
+                allBots.push({ name: ag.name, count: agInv.length, online: ag.online || ag.running, inventory: agInv });
+            }
+
+            if (!selectedInventoryBotName || !allBots.some(b => b.name === selectedInventoryBotName)) {
+                if (allBots.length > 1 && latestAgentsList.length > 0) {
+                    selectedInventoryBotName = allBots[1].name;
+                } else {
+                    selectedInventoryBotName = mainName;
+                }
+            }
+
+            if (invProfilesContainer) {
+                if (allBots.length > 1) {
+                    invProfilesContainer.innerHTML = '<span style="font-size:0.8rem; color:var(--text-secondary); margin-right:4px;">Profiles:</span>';
+                    for (const b of allBots) {
+                        const pill = document.createElement('button');
+                        pill.type = 'button';
+                        pill.className = `profile-pill ${b.name === selectedInventoryBotName ? 'active' : ''}`;
+                        const dotColor = b.online ? '#2ecc71' : '#7f8c8d';
+                        pill.innerHTML = `<span class="dot" style="background:${dotColor}"></span>${b.name} <span style="opacity:0.75; font-size:0.75rem;">(${b.count})</span>`;
+                        pill.addEventListener('click', () => {
+                            selectedInventoryBotName = b.name;
+                            updateInventoryProfiles();
+                        });
+                        invProfilesContainer.appendChild(pill);
+                    }
+                    invProfilesContainer.style.display = 'flex';
+                } else {
+                    invProfilesContainer.style.display = 'none';
+                }
+            }
+
+            const currentBot = allBots.find(b => b.name === selectedInventoryBotName) || allBots[0];
+            if (currentBot) {
+                renderInventoryGrid(currentBot.inventory);
+            }
+        }
+
         function renderAgents(agents) {
+            latestAgentsList = agents || [];
+            updateHomeDashboard();
+            updateInventoryProfiles();
+
+            const countLabel = document.getElementById('agents-count-label');
+            if (countLabel) {
+                countLabel.innerText = `${(agents || []).length} ${(agents || []).length === 1 ? 'Agent' : 'Agents'} Active`;
+            }
+
             if (!agentsGridEl) return;
-            agents = agents || [];
             agentsGridEl.innerHTML = '';
 
             if (agents.some(a => a.running)) showSpawnStatus('');
 
             if (!agents.length) {
-                agentsGridEl.innerHTML = '<div style="color: var(--text-secondary); font-size: 0.85rem;">No extra agents yet. Pick a name above and click <b>Start Agent</b> — it will join the same server as its own bot.</div>';
+                agentsGridEl.innerHTML = '<div class="empty-inv" style="padding: 24px; text-align: center; color: var(--text-secondary);">No active agents spawned. Enter a name above to start your first bot process.</div>';
                 return;
             }
 
@@ -1313,23 +1545,73 @@
                 const st = agentStatusMeta(agent);
 
                 const card = document.createElement('div');
-                card.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:14px; background:var(--bg-dark);';
+                card.style.cssText = 'border: 1px solid var(--border); border-radius: 8px; padding: 16px; background: var(--bg-card); display: flex; flex-direction: column; gap: 12px; transition: all 0.15s ease;';
 
-                // Row 1 — identity & status
+                // Row 1 — identity, status & Delete button
                 const row1 = document.createElement('div');
                 row1.style.cssText = 'display:flex; align-items:center; gap:10px; flex-wrap:wrap;';
                 const dot = document.createElement('span');
-                dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${st.color};display:inline-block;flex-shrink:0;`;
+                dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${st.color};display:inline-block;flex-shrink:0;box-shadow:0 0 6px ${st.color};`;
                 const nameEl = document.createElement('span');
                 nameEl.textContent = agent.name;
-                nameEl.style.cssText = 'font-weight:600; font-size:0.95rem;';
+                nameEl.style.cssText = 'font-weight:700; font-size:0.98rem; color:var(--text-primary);';
                 const pill = document.createElement('span');
                 pill.textContent = st.label;
-                pill.style.cssText = `font-size:0.72rem; padding:2px 8px; border-radius:999px; border:1px solid ${st.color}; color:${st.color};`;
+                pill.style.cssText = `font-size:0.72rem; padding:2px 10px; border-radius:999px; border:1px solid ${st.color}; color:${st.color}; font-weight:500; background:rgba(255,255,255,0.02);`;
                 const metaEl = document.createElement('span');
                 metaEl.textContent = 'agent #' + agent.agentId + (agent.startedAt ? (' · up ' + fmtUptime(agent.startedAt)) : '');
-                metaEl.style.cssText = 'color:var(--text-secondary); font-size:0.78rem; margin-left:auto;';
-                row1.append(dot, nameEl, pill, metaEl);
+                metaEl.style.cssText = 'color:var(--text-secondary); font-size:0.78rem; margin-left:auto; font-family:var(--font-mono);';
+
+                const delBtn = document.createElement('button');
+                delBtn.className = 'btn danger';
+                delBtn.style.cssText = 'padding:4px 10px; font-size:0.75rem; display:inline-flex; align-items:center; gap:4px; margin-left:6px;';
+                delBtn.innerHTML = '🗑️ Delete';
+                delBtn.title = 'Delete agent ' + agent.name;
+                delBtn.addEventListener('click', () => {
+                    if (confirm(`Are you sure you want to delete bot "${agent.name}"?`)) {
+                        socket.emit('delete-agent', { name: agent.name });
+                        showSpawnStatus('Deleting "' + agent.name + '"…');
+                    }
+                });
+
+                row1.append(dot, nameEl, pill, metaEl, delBtn);
+
+                // Row 2 — Vitals & Status Meters
+                const hp = agent.status?.health != null ? Math.round(agent.status.health) : 20;
+                const fd = agent.status?.food != null ? Math.round(agent.status.food) : 20;
+                const pos = agent.status?.position || { x: 0, y: 0, z: 0 };
+                const task = agent.status?.currentTask || 'Idle';
+
+                const vitalsBox = document.createElement('div');
+                vitalsBox.className = 'agent-vitals-box';
+                vitalsBox.innerHTML = `
+                    <div style="display:flex; flex-direction:column; gap:4px;">
+                        <div style="display:flex; justify-between:space-between; align-items:center; font-size:0.75rem;">
+                            <span style="color:var(--text-secondary);">❤️ Health</span>
+                            <span style="margin-left:auto;"><b>${hp}</b>/20</span>
+                        </div>
+                        <div class="bar-outer" style="height:5px;">
+                            <div class="bar-inner health" style="width: ${Math.min(100, Math.max(0, (hp/20)*100))}%;"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:4px;">
+                        <div style="display:flex; justify-between:space-between; align-items:center; font-size:0.75rem;">
+                            <span style="color:var(--text-secondary);">🍖 Hunger</span>
+                            <span style="margin-left:auto;"><b>${fd}</b>/20</span>
+                        </div>
+                        <div class="bar-outer" style="height:5px;">
+                            <div class="bar-inner food" style="width: ${Math.min(100, Math.max(0, (fd/20)*100))}%;"></div>
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:2px; justify-content:center;">
+                        <span style="color:var(--text-secondary); font-size:0.7rem;">📍 Coordinates</span>
+                        <b style="font-family:var(--font-mono); font-size:0.8rem;">${pos.x}, ${pos.y}, ${pos.z}</b>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:2px; justify-content:center;">
+                        <span style="color:var(--text-secondary); font-size:0.7rem;">🎯 Active Task</span>
+                        <b style="color:var(--accent-blue); font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${task}</b>
+                    </div>
+                `;
 
                 // Row 2 — actions & messaging
                 const row2 = document.createElement('div');
@@ -1354,24 +1636,42 @@
                     row2.appendChild(mkBtn('Stop', 'stop-agent', true));
                 }
 
+                const msgBox = document.createElement('div');
+                msgBox.style.cssText = 'display:flex; gap:6px; flex:1; min-width:220px;';
+
                 const msgInput = document.createElement('input');
                 msgInput.type = 'text';
+                msgInput.className = 'cmd-input';
                 msgInput.placeholder = agent.online || agent.running
                     ? `Message ${agent.name}… e.g. "mine 20 stone"`
                     : `Start ${agent.name} to send messages`;
                 if (!(agent.online || agent.running)) msgInput.disabled = true;
-                msgInput.style.cssText = 'flex:1; min-width:160px; background: var(--bg-darker, var(--bg-dark)); border:1px solid var(--border-color); color:var(--text-primary); padding:7px 12px; border-radius:6px;';
-                msgInput.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter' && msgInput.value.trim()) {
-                        socket.emit('send-to-agent', { to: agent.name, message: msgInput.value.trim() });
+
+                const sendBtn = document.createElement('button');
+                sendBtn.className = 'btn secondary';
+                sendBtn.style.cssText = 'padding:6px 12px; font-size:0.78rem; white-space:nowrap;';
+                sendBtn.textContent = 'Send';
+                if (!(agent.online || agent.running)) sendBtn.disabled = true;
+
+                const doSend = () => {
+                    const text = msgInput.value.trim();
+                    if (text) {
+                        socket.emit('send-to-agent', { to: agent.name, message: text });
                         msgInput.value = '';
                         showSpawnStatus('Message sent to "' + agent.name + '".');
                         setTimeout(() => showSpawnStatus(''), 3000);
                     }
-                });
-                row2.appendChild(msgInput);
+                };
 
-                card.append(row1, row2);
+                sendBtn.addEventListener('click', doSend);
+                msgInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') doSend();
+                });
+
+                msgBox.append(msgInput, sendBtn);
+                row2.appendChild(msgBox);
+
+                card.append(row1, vitalsBox, row2);
                 agentsGridEl.appendChild(card);
             }
         }
@@ -1622,33 +1922,13 @@
 
         socket.on('state', (state) => {
             if (!state || Object.keys(state).length === 0) return;
-
-            botNameTitle.innerText = `${state.username} Dashboard`;
-
-            // Health
-            const health = Math.round(state.health);
-            healthValue.innerText = `${health}/20`;
-            healthBar.style.width = `${(health / 20) * 100}%`;
-
-            // Food
-            const food = Math.round(state.food);
-            foodValue.innerText = `${food}/20`;
-            foodBar.style.width = `${(food / 20) * 100}%`;
-
-            // Coords
-            coordsValue.innerText = `${state.position.x}, ${state.position.y}, ${state.position.z}`;
-
-            // Task
-            taskValue.innerText = state.currentTask;
+            latestMainBotState = state;
+            updateHomeDashboard();
+            updateInventoryProfiles();
 
             if (typeof state.canStartBot === 'boolean') {
                 startBtn.disabled = !state.canStartBot;
             }
-
-            const isBotOnline = state.botConnectionState === 'online';
-            statusIndicator.className = `status-dot ${isBotOnline ? 'online' : 'offline'}`;
-            statusText.innerText = isBotOnline ? 'Online' : 'Offline';
-
 
             // Settings values
             if (state.host && document.activeElement !== settingsHost) settingsHost.value = state.host;
@@ -1660,11 +1940,6 @@
             if (typeof state.model === 'string' && document.activeElement !== settingsModel) settingsModel.value = state.model;
             if (typeof state.apiKey === 'string' && document.activeElement !== settingsApiKey) settingsApiKey.value = state.apiKey;
             if (state.persona && document.activeElement !== settingsPersona) settingsPersona.value = state.persona;
-
-            // Inventory Rendering
-            if (state.inventory) {
-                renderInventoryGrid(state.inventory);
-            }
         });
 
         // ─── 3D Block Atlas & Isometric Renderer ───────────────────────────
@@ -1997,9 +2272,11 @@
 
         sendCmdBtn.addEventListener('click', processCommandSend);
 
-        startBtn.addEventListener('click', () => {
-            socket.emit('start-bot');
-        });
+        if (startBtn) {
+            startBtn.addEventListener('click', () => {
+                socket.emit('start-bot');
+            });
+        }
 
         saveSettingsBtn.addEventListener('click', () => {
             socket.emit('save-settings', {
@@ -2077,9 +2354,11 @@
             improvePersonaBtn.addEventListener('click', () => handlePersonaAction('improve'));
         }
 
-        stopBtn.addEventListener('click', () => {
-            socket.emit('stop');
-        });
+        if (stopBtn) {
+            stopBtn.addEventListener('click', () => {
+                socket.emit('stop');
+            });
+        }
 
         // Logs
         function appendLog(log) {

@@ -124,48 +124,141 @@ function register(bot, goals) {
       }
     },
 
-    inventory_cleanup: async (action) => {
-      const chestBlock = findNearestChest();
-      if (!chestBlock) {
-        return { success: false, reason: 'no chest nearby' };
-      }
+    drop_items: async (action) => {
+      const gestures = require('../brain/gestures');
+      const rawTarget = String(action.item || action.target || 'unneeded').toLowerCase().trim();
+      const count = action.count || 64;
+      const unneededOnly = action.unneeded_only || rawTarget === 'unneeded' || rawTarget === 'trash' || rawTarget === 'junk' || rawTarget === 'disposable';
 
-      const chestWindow = await navigateAndOpenChest(chestBlock);
-      if (!chestWindow) return { success: false, reason: 'failed to open chest' };
+      if (!bot.inventory) return { success: false, reason: 'no inventory' };
 
-      let deposited = 0;
-      try {
+      // Case 1: Drop unneeded / disposable items filling inventory
+      if (unneededOnly) {
         const disposable = inventoryManager.getDisposableItems(bot);
-        if (disposable.length === 0) {
-          bot.chat('Inventory is already clean.');
-          return { success: true, reason: 'nothing disposable' };
-        }
+        let droppedCount = 0;
+        const droppedTypes = new Set();
 
         for (const entry of disposable) {
-          const remaining = Math.max(0, entry.extra);
-          if (remaining <= 0) continue;
           const stacks = bot.inventory.items().filter(i => i.name === entry.name);
-          let left = remaining;
           for (const stack of stacks) {
-            if (left <= 0) break;
-            const amount = Math.min(left, stack.count);
             try {
-              await chestWindow.deposit(stack.type, stack.metadata, amount);
-              deposited += amount;
-              left -= amount;
-              await sleep(200);
+              const amountToToss = Math.min(stack.count, entry.extra || stack.count);
+              if (amountToToss <= 0) continue;
+              await bot.toss(stack.type, stack.metadata, amountToToss);
+              droppedCount += amountToToss;
+              droppedTypes.add(entry.name);
+              gestures.swingArm(bot);
+              await sleep(150);
             } catch (err) {
-              console.log(`Failed to cleanup-deposit ${entry.name}:`, err.message);
-              break;
+              console.log(`[drop_items] Error dropping ${entry.name}: ${err.message}`);
             }
           }
         }
 
-        bot.chat(`Cleaned inventory. Deposited ${deposited} item(s).`);
-        return { success: deposited > 0, reason: deposited > 0 ? 'cleanup complete' : 'nothing deposited' };
-      } finally {
-        chestWindow.close();
+        if (droppedCount > 0) {
+          const typeList = [...droppedTypes].map(n => n.replace(/_/g, ' ')).join(', ');
+          bot.chat(`🗑️ Dropped ${droppedCount} unneeded surplus items (${typeList})!`);
+          return { success: true, dropped: droppedCount };
+        } else {
+          bot.chat(`Inventory has no unneeded junk to drop.`);
+          return { success: true, dropped: 0 };
+        }
       }
+
+      // Case 2: Drop all items
+      if (rawTarget === 'all' || rawTarget === 'everything') {
+        const items = bot.inventory.items();
+        let droppedCount = 0;
+        for (const item of items) {
+          try {
+            await bot.toss(item.type, item.metadata, item.count);
+            droppedCount += item.count;
+            gestures.swingArm(bot);
+            await sleep(150);
+          } catch (_) {}
+        }
+        bot.chat(`📦 Dropped all ${droppedCount} items from inventory.`);
+        return { success: true, dropped: droppedCount };
+      }
+
+      // Case 3: Drop specific item by name
+      const itemNameResolver = require('../library/modules/itemNameResolver');
+      const resolvedName = itemNameResolver.resolveItemName(rawTarget);
+      const stacks = bot.inventory.items().filter(i => i.name === resolvedName || i.name.includes(rawTarget));
+
+      if (stacks.length === 0) {
+        bot.chat(`I don't have any ${rawTarget} in my inventory.`);
+        return { success: false, reason: 'item_not_found' };
+      }
+
+      let remainingToDrop = count;
+      let totalDropped = 0;
+
+      for (const stack of stacks) {
+        if (remainingToDrop <= 0) break;
+        const amountToToss = Math.min(stack.count, remainingToDrop);
+        try {
+          await bot.toss(stack.type, stack.metadata, amountToToss);
+          totalDropped += amountToToss;
+          remainingToDrop -= amountToToss;
+          gestures.swingArm(bot);
+          await sleep(150);
+        } catch (err) {
+          console.log(`[drop_items] Error dropping ${stack.name}: ${err.message}`);
+        }
+      }
+
+      bot.chat(`📦 Dropped ${totalDropped}x ${resolvedName.replace(/_/g, ' ')}.`);
+      return { success: totalDropped > 0, dropped: totalDropped };
+    },
+
+    drop: async (action) => {
+      return await handlers.drop_items(action);
+    },
+
+    inventory_cleanup: async (action) => {
+      const chestBlock = findNearestChest();
+      if (chestBlock) {
+        const chestWindow = await navigateAndOpenChest(chestBlock);
+        if (chestWindow) {
+          let deposited = 0;
+          try {
+            const disposable = inventoryManager.getDisposableItems(bot);
+            if (disposable.length === 0) {
+              bot.chat('Inventory is already clean.');
+              return { success: true, reason: 'nothing disposable' };
+            }
+
+            for (const entry of disposable) {
+              const remaining = Math.max(0, entry.extra);
+              if (remaining <= 0) continue;
+              const stacks = bot.inventory.items().filter(i => i.name === entry.name);
+              let left = remaining;
+              for (const stack of stacks) {
+                if (left <= 0) break;
+                const amount = Math.min(left, stack.count);
+                try {
+                  await chestWindow.deposit(stack.type, stack.metadata, amount);
+                  deposited += amount;
+                  left -= amount;
+                  await sleep(200);
+                } catch (err) {
+                  console.log(`Failed to cleanup-deposit ${entry.name}:`, err.message);
+                  break;
+                }
+              }
+            }
+
+            bot.chat(`Cleaned inventory. Deposited ${deposited} item(s) into chest.`);
+            return { success: deposited > 0, reason: deposited > 0 ? 'cleanup complete' : 'nothing deposited' };
+          } finally {
+            chestWindow.close();
+          }
+        }
+      }
+
+      // Fallback if no chest nearby: drop unneeded items on the ground!
+      return await handlers.drop_items({ item: 'unneeded', unneeded_only: true });
     },
 
     /**

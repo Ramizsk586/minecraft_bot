@@ -50,17 +50,21 @@ function isOneOf(block, nameSet) {
   return block && nameSet.has(block.name);
 }
 
-/** Equip the best tool for `blockName`, returns the item or null. */
+/** Equip the best tool for `blockName`, returns the item or null. Automatically crafts upgraded variants if available. */
 async function equipBestTool(bot, blockName) {
-  const tool = findBestTool(bot, blockName);
-  if (tool) {
+  const toolRanker = require('../brain/toolRanker');
+  const tool = await toolRanker.ensureBestToolAvailable(bot, 'mining', { blockName });
+  if (tool) return tool;
+  
+  const fallbackTool = findBestTool(bot, blockName);
+  if (fallbackTool) {
     try {
-      await bot.equip(tool, 'hand');
+      await bot.equip(fallbackTool, 'hand');
     } catch (err) {
-      console.log(`Failed to equip ${tool.name}: ${err.message}`);
+      console.log(`Failed to equip ${fallbackTool.name}: ${err.message}`);
     }
   }
-  return tool;
+  return fallbackTool;
 }
 
 async function equipToolItem(bot, toolItem) {

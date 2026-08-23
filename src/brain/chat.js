@@ -300,6 +300,8 @@ function rememberReply(bot, categoryName, reply) {
   state.categoryTimes[categoryName] = now;
 }
 
+const gestures = require('./gestures');
+
 async function tryHandleChat(bot, username, message) {
   const trimmed = message.trim();
   
@@ -312,6 +314,15 @@ async function tryHandleChat(bot, username, message) {
         const reply = pickResponse(bot, cat.name, username);
         if (!reply) return true;
         rememberReply(bot, cat.name, reply);
+
+        // Human-like physical reaction & body language
+        const player = bot.players?.[username];
+        if (player && player.entity) {
+          gestures.greetPlayer(bot, player.entity);
+        } else {
+          gestures.swingArm(bot);
+        }
+
         bot.chat(reply);
         return true;
       }

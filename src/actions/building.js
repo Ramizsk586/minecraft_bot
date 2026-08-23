@@ -58,7 +58,7 @@ const DONT_MOVE_FOR = new Set([
  * Place a single block at (x, y, z) with safety and orientation logic.
  * Returns true on success, false on failure.
  */
-async function placeBlockAt(bot, goals, blockName, x, y, z, options = {}) {
+async function placeBlockSingle(bot, goals, blockName, x, y, z, options = {}) {
   try {
     // 1. Resolve target coordinates to integers
     const tx = Math.floor(x);
@@ -252,6 +252,96 @@ async function placeBlockAt(bot, goals, blockName, x, y, z, options = {}) {
     console.log(`placeBlockAt: error placing ${blockName} at ${x},${y},${z}: ${err.message}`);
     return false;
   }
+}
+/**
+ * Searches nearby locations around targetVec (radius 1..maxRadius) to find the closest valid placement spot.
+ * A valid spot is an empty/replaceable space that has a solid support neighbor or ground beneath.
+ */
+async function findNearbyPlacementPosition(bot, targetVec, maxRadius = 3) {
+  const tx = Math.floor(targetVec.x);
+  const ty = Math.floor(targetVec.y);
+  const tz = Math.floor(targetVec.z);
+  const candidates = [];
+
+  for (let rx = -maxRadius; rx <= maxRadius; rx++) {
+    for (let ry = -1; ry <= 2; ry++) {
+      for (let rz = -maxRadius; rz <= maxRadius; rz++) {
+        if (rx === 0 && ry === 0 && rz === 0) continue;
+        const distSq = rx * rx + ry * ry + rz * rz;
+        if (distSq > maxRadius * maxRadius + 1) continue;
+        candidates.push({ x: tx + rx, y: ty + ry, z: tz + rz, distSq });
+      }
+    }
+  }
+
+  // Sort by distance to original target
+  candidates.sort((a, b) => a.distSq - b.distSq);
+
+  for (const c of candidates) {
+    const cVec = new Vec3(c.x, c.y, c.z);
+    const blk = bot.blockAt(cVec);
+    if (!blk || (!isAir(blk.name) && !['short_grass', 'tall_grass', 'fern', 'snow', 'dandelion', 'poppy', 'water'].includes(blk.name))) {
+      continue; // Not empty or soft-clearable
+    }
+
+    // Check if it has an adjacent solid block or scaffoldable ground below
+    const offsets = [
+      new Vec3(0, -1, 0), new Vec3(0, 0, -1), new Vec3(0, 0, 1),
+      new Vec3(-1, 0, 0), new Vec3(1, 0, 0), new Vec3(0, 1, 0)
+    ];
+    let hasRef = false;
+    for (const off of offsets) {
+      const neighbor = bot.blockAt(cVec.plus(off));
+      if (neighbor && !isAir(neighbor.name)) {
+        hasRef = true;
+        break;
+      }
+    }
+
+    if (!hasRef) {
+      const below2 = bot.blockAt(cVec.offset(0, -2, 0));
+      if (below2 && !isAir(below2.name)) {
+        hasRef = true;
+      }
+    }
+
+    if (hasRef) {
+      return cVec;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Smart block placement: tries target (x,y,z), and if unplaceable, automatically
+ * finds a nearby placeable spot so the bot can place and continue work seamlessly!
+ */
+async function placeBlockAt(bot, goals, blockName, x, y, z, options = {}) {
+  // 1. Attempt placement at primary target
+  const primaryOk = await placeBlockSingle(bot, goals, blockName, x, y, z, options);
+  if (primaryOk) return true;
+
+  // 2. If primary target fails and fallback is enabled:
+  if (!options.noFallback) {
+    const targetVec = new Vec3(Math.floor(x), Math.floor(y), Math.floor(z));
+    console.log(`[SmartPlace] Target (${targetVec.x}, ${targetVec.y}, ${targetVec.z}) not placeable for ${blockName}. Searching nearby valid locations...`);
+
+    const altPos = await findNearbyPlacementPosition(bot, targetVec, options.radius || 3);
+    if (altPos) {
+      console.log(`[SmartPlace] Found nearby placeable spot at (${altPos.x}, ${altPos.y}, ${altPos.z})! Attempting placement...`);
+      const altOk = await placeBlockSingle(bot, goals, blockName, altPos.x, altPos.y, altPos.z, { ...options, noFallback: true });
+      if (altOk) {
+        console.log(`[SmartPlace] Successfully placed ${blockName} nearby at (${altPos.x}, ${altPos.y}, ${altPos.z})!`);
+        if (bot.chat && !options.silent) {
+          bot.chat(`[SmartPlace] Placed ${blockName} nearby at ${altPos.x}, ${altPos.y}, ${altPos.z}.`);
+        }
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 // ─── House Templates ──────────────────────────────────────────────────────────
@@ -770,4 +860,4 @@ function register(bot, goals) {
   return { handlers };
 }
 
-module.exports = { register, placeBlockAt };
+module.exports = { register, placeBlockAt, placeBlockSingle, findNearbyPlacementPosition };

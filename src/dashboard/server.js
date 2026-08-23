@@ -248,6 +248,12 @@ function startDashboardServer(port = 3000) {
     res.json({ agents: require('../hub/manager').list() });
   });
 
+  app.delete('/api/agents/:name', (req, res) => {
+    const result = require('../hub/manager').deleteAgent(req.params.name);
+    if (!result.ok) return res.status(400).json(result);
+    res.json(result);
+  });
+
   app.get('/api/profiles', (req, res) => {
     try {
       const profilesDir = path.join(__dirname, '../../profiles');
@@ -722,6 +728,12 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
     socket.on('restart-agent', ({ name } = {}) => {
       const result = hubManager.restartAgent(String(name || '').trim());
       if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+    });
+
+    socket.on('delete-agent', ({ name } = {}) => {
+      const result = hubManager.deleteAgent(String(name || '').trim());
+      if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+      else pushLog('info', `[Agents] Deleted agent "${name}".`);
     });
 
     socket.on('send-to-agent', ({ to, message } = {}) => {

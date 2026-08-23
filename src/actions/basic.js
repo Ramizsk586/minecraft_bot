@@ -119,6 +119,54 @@ function register(bot, goals) {
       bot.chat(`Equipped ${action.item}.`);
     },
 
+    remember_landmark: async (action) => {
+      const landmarks = require('../brain/landmarks');
+      const name = action.name || action.landmark || 'base';
+      const pos = action.x !== undefined ? { x: action.x, y: action.y, z: action.z } : bot.entity.position;
+      const saved = landmarks.rememberLandmark(bot.username, name, pos);
+      
+      // Broadcast shared landmark to team agents via Hub
+      if (bot._hubSocket && bot._hubSocket.connected) {
+        bot._hubSocket.emit('broadcast-landmark', { name: saved.name, position: { x: saved.x, y: saved.y, z: saved.z } });
+      }
+
+      bot.chat(`📍 Remembered landmark "${saved.name}" at (${saved.x}, ${saved.y}, ${saved.z})!`);
+    },
+
+    request_item: async (action) => {
+      const item = action.item || action.target || 'oak_planks';
+      const count = action.count || 16;
+      if (!bot._hubSocket || !bot._hubSocket.connected) {
+        bot.chat(`Can't request ${item}: Not connected to Multi-Bot Hub.`);
+        return;
+      }
+      bot.chat(`📡 Broadcasting team request for ${count}x ${item}...`);
+      bot._hubSocket.emit('request-resource', {
+        requester: bot.username,
+        item,
+        count,
+        position: bot.entity?.position ? { x: Math.round(bot.entity.position.x), y: Math.round(bot.entity.position.y), z: Math.round(bot.entity.position.z) } : null
+      });
+    },
+
+    goto_landmark: async (action) => {
+      const landmarks = require('../brain/landmarks');
+      const name = action.name || action.landmark || 'base';
+      const landmark = landmarks.recallLandmark(bot.username, name);
+      if (!landmark) {
+        bot.chat(`❓ I don't remember any landmark named "${name}".`);
+        return;
+      }
+      bot.chat(`🚶 Heading to landmark "${landmark.name}" at (${landmark.x}, ${landmark.y}, ${landmark.z})...`);
+      const goal = new goals.GoalBlock(landmark.x, landmark.y, landmark.z);
+      bot.pathfinder.setGoal(goal);
+      await new Promise((resolve) => {
+        bot.pathfinder.once('goal_reached', resolve);
+        setTimeout(resolve, 15000);
+      });
+      bot.chat(`Arrived at ${landmark.name}!`);
+    },
+
     eat: async (action) => {
       const eatBrain = require('../brain/eat');
       const result = await eatBrain.eat(bot, { silent: false, force: true, itemName: action.item });

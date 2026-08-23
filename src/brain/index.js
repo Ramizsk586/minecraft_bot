@@ -325,6 +325,22 @@ async function tryHandle(bot, command, username = null) {
   const handledChat = await chatBrain.tryHandleChat(bot, _brainOptions.owner || 'Player', command);
   if (handledChat) return true;
 
+  const DROP_PATTERNS = [
+    /^(?:!|bot\s+)?(?:drop|toss|throw\s+away|discard)\s+(?:(\d+)\s+)?(.+)$/i,
+    /^(?:!|bot\s+)?(?:drop|toss|throw\s+away|discard)$/i
+  ];
+
+  for (const pattern of DROP_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      const count = match[1] ? parseInt(match[1], 10) : 64;
+      const targetItem = match[2] ? match[2].trim() : 'unneeded';
+      if (bot.executeAction) {
+        await bot.executeAction({ action: 'drop_items', item: targetItem, count: count });
+        return true;
+      }
+    }
+  }
   for (const pattern of EAT_PATTERNS) {
     const match = trimmed.match(pattern);
     if (!match) continue;

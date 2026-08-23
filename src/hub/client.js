@@ -35,8 +35,41 @@ function connectToHub(bot) {
     }
   });
 
-  socket.on('agent-command', ({ cmd } = {}) => {
-    if (cmd === 'shutdown' || cmd === 'stop') process.exit(0);
+  socket.on('landmark-shared', (data) => {
+    if (!data || !data.name || !data.position) return;
+    try {
+      const landmarks = require('../brain/landmarks');
+      landmarks.rememberLandmark(bot.username, data.name, data.position);
+    } catch (_) {}
+  });
+
+  socket.on('resource-requested', async (data) => {
+    if (!data || !data.item || !data.requester || data.requester === name) return;
+    if (!bot.inventory || !bot.pathfinder) return;
+
+    const requestedItemName = String(data.item).toLowerCase();
+    const matchingItems = bot.inventory.items().filter(i => i.name === requestedItemName);
+    if (matchingItems.length === 0) return;
+
+    const totalCount = matchingItems.reduce((acc, i) => acc + i.count, 0);
+    const amountToGive = Math.min(data.count || 16, totalCount);
+    if (amountToGive <= 0) return;
+
+    if (data.position && data.position.x !== undefined) {
+      console.log(`[Hub Collaboration] ${name} fulfilling resource request (${amountToGive}x ${requestedItemName}) for ${data.requester}...`);
+      try {
+        const { goals } = require('mineflayer-pathfinder');
+        const gestures = require('../brain/gestures');
+        await bot.pathfinder.goto(new goals.GoalNear(data.position.x, data.position.y, data.position.z, 2));
+        
+        const targetItem = matchingItems[0];
+        await bot.toss(targetItem.type, targetItem.metadata, amountToGive);
+        gestures.swingArm(bot);
+        bot.chat(`Here are your ${amountToGive}x ${requestedItemName.replace(/_/g, ' ')}, ${data.requester}!`);
+      } catch (err) {
+        console.error(`[Hub Collaboration] Transfer failed: ${err.message}`);
+      }
+    }
   });
 
   socket.on('disconnect', () => {
@@ -48,12 +81,28 @@ function connectToHub(bot) {
   bot.once('end', () => clearInterval(statusTimer));
 
   function pushStatus() {
+    let inventory = [];
+    if (bot.inventory && typeof bot.inventory.items === 'function') {
+      inventory = bot.inventory.items().map(i => ({
+        name: i.name,
+        count: i.count,
+        slot: i.slot
+      }));
+    }
+    const pos = (bot.entity && bot.entity.position) ? {
+      x: Math.round(bot.entity.position.x),
+      y: Math.round(bot.entity.position.y),
+      z: Math.round(bot.entity.position.z)
+    } : { x: 0, y: 0, z: 0 };
+
     socket.emit('agent-status', {
       name,
       inGame: !!bot.entity,
       health: bot.health ?? null,
       food: bot.food ?? null,
-      currentTask: bot._currentTask || null,
+      position: pos,
+      currentTask: bot._currentTask || 'Idle',
+      inventory
     });
   }
 

@@ -148,11 +148,15 @@ function isEmergencySituation(bot, options = {}) {
 }
 
 /**
- * Find the best tool in inventory for a given block name using the Tool Pointing & Ranking System.
+ * Find the best tool in inventory for a given block name using the Work-Based Tool Ranker System.
  * Returns the highest-rated inventory item or null.
  */
 function findBestTool(bot, blockName) {
   if (!bot || !blockName) return null;
+  const toolRanker = require('./brain/toolRanker');
+  const bestTool = toolRanker.getBestToolForWork(bot, 'mining', { blockName });
+  if (bestTool) return bestTool;
+
   const ranked = miningRules.rankInventoryToolsForBlock(bot, blockName);
   if (ranked.length > 0 && ranked[0].score > 0) {
     return ranked[0].item;
