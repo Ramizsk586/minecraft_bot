@@ -1,7 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const SNAPSHOT_PATH = path.join(__dirname, '../../recovery_snapshot.json');
+// Per-agent snapshot file when running as a named agent
+const SNAPSHOT_PATH = process.env.AGENT_NAME
+  ? path.join(__dirname, `../../recovery_snapshot_${process.env.AGENT_NAME}.json`)
+  : path.join(__dirname, '../../recovery_snapshot.json');
 
 function saveSnapshot(bot) {
   if (!bot) return;

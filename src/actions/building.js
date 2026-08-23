@@ -66,14 +66,26 @@ async function placeBlockAt(bot, goals, blockName, x, y, z, options = {}) {
     const tz = Math.floor(z);
     const targetDest = new Vec3(tx, ty, tz);
 
-    // 2. Skip if target position already has a non-air block
+    // 2. Skip or clear target position
     const existing = bot.blockAt(targetDest);
     if (existing && !isAir(existing.name)) {
-      return true; // Already occupied — treat as success
+      if (['short_grass', 'tall_grass', 'fern', 'large_fern', 'snow', 'dandelion', 'poppy', 'vine'].includes(existing.name)) {
+        console.log(`[building] Clearing soft obstruction ${existing.name} at ${tx},${ty},${tz}`);
+        const { digSafely } = require('../utils');
+        await digSafely(bot, existing, { requireDrops: false });
+      } else {
+        return true; // Already occupied — treat as success
+      }
     }
 
-    // 3. Find the block item in inventory by exact name
-    const item = bot.inventory.items().find(i => i.name === blockName);
+    // 3. Find or auto-craft the block item in inventory
+    let item = bot.inventory.items().find(i => i.name === blockName);
+    if (!item) {
+      const crafted = await ensureBlocks(bot, blockName, 1);
+      if (crafted) {
+        item = bot.inventory.items().find(i => i.name === blockName);
+      }
+    }
     if (!item) {
       console.log(`placeBlockAt: no ${blockName} in inventory`);
       return false;
@@ -166,6 +178,22 @@ async function placeBlockAt(bot, goals, blockName, x, y, z, options = {}) {
           referenceBlock = block;
           faceVector = new Vec3(-offset.x, -offset.y, -offset.z);
           break;
+        }
+      }
+    }
+
+    if (!referenceBlock && !options.isScaffold) {
+      const scaffoldPos = targetDest.offset(0, -1, 0);
+      const scaffoldItem = bot.inventory.items().find(i => ['dirt', 'cobblestone', 'netherrack', 'oak_planks'].includes(i.name));
+      if (scaffoldItem) {
+        console.log(`[building] Floating site ${tx},${ty},${tz} — placing scaffold ${scaffoldItem.name} below...`);
+        const scaffoldOk = await placeBlockAt(bot, goals, scaffoldItem.name, scaffoldPos.x, scaffoldPos.y, scaffoldPos.z, { ...options, isScaffold: true });
+        if (scaffoldOk) {
+          const newRef = bot.blockAt(scaffoldPos);
+          if (newRef && !isAir(newRef.name)) {
+            referenceBlock = newRef;
+            faceVector = new Vec3(0, 1, 0);
+          }
         }
       }
     }

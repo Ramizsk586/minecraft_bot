@@ -840,6 +840,17 @@
                         </span>
                         Dashboard
                     </button>
+                    <button class="nav-item" data-tab="agents">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                <circle cx="9" cy="7" r="4" />
+                                <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                            </svg>
+                        </span>
+                        Multi Bot
+                    </button>
                     <button class="nav-item" data-tab="terminal">
                         <span class="nav-icon">
                             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -961,6 +972,31 @@
                 </div>
 
 
+            </section>
+
+            <!-- 1b. Multi Bot Tab -->
+            <section id="tab-agents" class="tab-pane">
+                <h1 class="page-title">Multi Bot Manager</h1>
+
+                <div class="card" style="margin-bottom: 16px;">
+                    <span class="card-header">Spawn New Agent</span>
+                    <p style="color: var(--text-secondary); font-size: 0.85rem; margin: 0 0 14px 0;">
+                        Each agent runs as its own bot process with isolated memory and joins the same Minecraft
+                        server under its own name. Message any agent below to command it directly.
+                    </p>
+                    <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                        <input id="agent-name-input" type="text" placeholder="Agent name e.g. Bob" maxlength="16"
+                               style="background: var(--bg-dark); border: 1px solid var(--border-color); color: var(--text-primary); padding: 10px 14px; border-radius: 6px; width: 240px;" />
+                        <button id="agent-start-btn" class="btn secondary">Start Agent</button>
+                        <button id="agents-refresh-btn" class="btn secondary" style="opacity: 0.8;">Refresh</button>
+                    </div>
+                    <div id="agent-spawn-status" style="font-size: 0.8rem; margin-top: 10px; display: none; color: var(--text-secondary);"></div>
+                </div>
+
+                <div class="card">
+                    <span class="card-header">Active Agents</span>
+                    <div id="agents-grid" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                </div>
             </section>
 
             <!-- 2. Terminal Tab -->
@@ -1180,6 +1216,18 @@
                     <div class="card full-span">
                         <span class="card-header">Persona</span>
                         <div class="form-group" style="margin-bottom: 14px;">
+                            <label class="form-label">Profile Preset</label>
+                            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                <select id="profile-select" class="form-control" style="max-width: 260px;"><option value="">Loading profiles…</option></select>
+                                <button id="apply-profile-btn" type="button" class="btn secondary">Apply Profile</button>
+                            </div>
+                            <div id="profile-description" class="settings-note" style="display:none;"></div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Session LLM Usage</label>
+                            <div id="usage-line" class="stat-badge-value" style="color: var(--accent-blue);">0 calls · 0 tokens</div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 14px;">
                             <label class="form-label">AI Persona Assistant</label>
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                                 <input type="text" class="form-control" id="persona-prompt-input" style="flex: 1; min-width: 250px;" placeholder="Tell AI what persona you need (e.g. 'A friendly pirate dwarf miner who loves gold')..." />
@@ -1205,7 +1253,199 @@
     </div>
 
     <script>
-        const socket = io();
+        // Socket.IO with control-plane auth token (delivered same-origin by /api/config)
+        const socket = io({ autoConnect: false });
+        (async () => {
+            const candidates = ['/api/config', 'http://localhost:3000/api/config', 'http://127.0.0.1:3000/api/config'];
+            let token = '';
+            for (const url of candidates) {
+                try {
+                    const res = await fetch(url);
+                    if (!res.ok) continue;
+                    const cfg = await res.json();
+                    if (cfg && cfg.authToken) { token = cfg.authToken; break; }
+                } catch (e) { /* try next candidate */ }
+            }
+            socket.auth = { token };
+            socket.connect();
+        })();
+
+        // ─── Multi Bot page (Phase 5) ─────────────────────────────────────
+        const agentsGridEl = document.getElementById('agents-grid');
+        const agentNameInput = document.getElementById('agent-name-input');
+        const agentStartBtn = document.getElementById('agent-start-btn');
+        const agentsRefreshBtn = document.getElementById('agents-refresh-btn');
+        const agentSpawnStatus = document.getElementById('agent-spawn-status');
+
+        function fmtUptime(startedAt) {
+            if (!startedAt) return '';
+            const s = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+            if (s < 60) return s + 's';
+            if (s < 3600) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+            return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+        }
+
+        function agentStatusMeta(agent) {
+            if (agent.online) return { color: '#2ecc71', label: 'In game' };
+            if (agent.running) return { color: '#f39c12', label: 'Starting…' };
+            return { color: '#7f8c8d', label: 'Stopped' };
+        }
+
+        function showSpawnStatus(text) {
+            if (!agentSpawnStatus) return;
+            agentSpawnStatus.textContent = text || '';
+            agentSpawnStatus.style.display = text ? 'block' : 'none';
+        }
+
+        function renderAgents(agents) {
+            if (!agentsGridEl) return;
+            agents = agents || [];
+            agentsGridEl.innerHTML = '';
+
+            if (agents.some(a => a.running)) showSpawnStatus('');
+
+            if (!agents.length) {
+                agentsGridEl.innerHTML = '<div style="color: var(--text-secondary); font-size: 0.85rem;">No extra agents yet. Pick a name above and click <b>Start Agent</b> — it will join the same server as its own bot.</div>';
+                return;
+            }
+
+            for (const agent of agents) {
+                const st = agentStatusMeta(agent);
+
+                const card = document.createElement('div');
+                card.style.cssText = 'border:1px solid var(--border-color); border-radius:8px; padding:14px; background:var(--bg-dark);';
+
+                // Row 1 — identity & status
+                const row1 = document.createElement('div');
+                row1.style.cssText = 'display:flex; align-items:center; gap:10px; flex-wrap:wrap;';
+                const dot = document.createElement('span');
+                dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${st.color};display:inline-block;flex-shrink:0;`;
+                const nameEl = document.createElement('span');
+                nameEl.textContent = agent.name;
+                nameEl.style.cssText = 'font-weight:600; font-size:0.95rem;';
+                const pill = document.createElement('span');
+                pill.textContent = st.label;
+                pill.style.cssText = `font-size:0.72rem; padding:2px 8px; border-radius:999px; border:1px solid ${st.color}; color:${st.color};`;
+                const metaEl = document.createElement('span');
+                metaEl.textContent = 'agent #' + agent.agentId + (agent.startedAt ? (' · up ' + fmtUptime(agent.startedAt)) : '');
+                metaEl.style.cssText = 'color:var(--text-secondary); font-size:0.78rem; margin-left:auto;';
+                row1.append(dot, nameEl, pill, metaEl);
+
+                // Row 2 — actions & messaging
+                const row2 = document.createElement('div');
+                row2.style.cssText = 'display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; align-items:center;';
+
+                const mkBtn = (text, ev, isStop) => {
+                    const b = document.createElement('button');
+                    b.className = 'btn secondary';
+                    b.style.cssText = 'padding:6px 12px;font-size:0.78rem;' + (isStop ? 'border-color:#e74c3c;color:#e74c3c;' : '');
+                    b.textContent = text;
+                    b.addEventListener('click', () => {
+                        b.disabled = true;
+                        socket.emit(ev, { name: agent.name });
+                        setTimeout(() => { b.disabled = false; }, 2500);
+                        if (ev === 'stop-agent') showSpawnStatus('Stopping "' + agent.name + '"…');
+                    });
+                    return b;
+                };
+
+                if (agent.running) {
+                    row2.appendChild(mkBtn('Restart', 'restart-agent'));
+                    row2.appendChild(mkBtn('Stop', 'stop-agent', true));
+                }
+
+                const msgInput = document.createElement('input');
+                msgInput.type = 'text';
+                msgInput.placeholder = agent.online || agent.running
+                    ? `Message ${agent.name}… e.g. "mine 20 stone"`
+                    : `Start ${agent.name} to send messages`;
+                if (!(agent.online || agent.running)) msgInput.disabled = true;
+                msgInput.style.cssText = 'flex:1; min-width:160px; background: var(--bg-darker, var(--bg-dark)); border:1px solid var(--border-color); color:var(--text-primary); padding:7px 12px; border-radius:6px;';
+                msgInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' && msgInput.value.trim()) {
+                        socket.emit('send-to-agent', { to: agent.name, message: msgInput.value.trim() });
+                        msgInput.value = '';
+                        showSpawnStatus('Message sent to "' + agent.name + '".');
+                        setTimeout(() => showSpawnStatus(''), 3000);
+                    }
+                });
+                row2.appendChild(msgInput);
+
+                card.append(row1, row2);
+                agentsGridEl.appendChild(card);
+            }
+        }
+
+        socket.on('agents-list', renderAgents);
+        fetch('/api/agents').then(r => r.json()).then(d => renderAgents(d.agents)).catch(() => {});
+
+        if (agentStartBtn) {
+            agentStartBtn.addEventListener('click', () => {
+                const name = (agentNameInput.value || '').trim();
+                if (!name) { showSpawnStatus('Enter a name first.'); return; }
+                if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) {
+                    showSpawnStatus('Names must be 3–16 characters: letters, digits, underscore.');
+                    return;
+                }
+                showSpawnStatus('Starting "' + name + '"… spawning a separate bot process (may take a few seconds).');
+                socket.emit('start-agent', { name });
+                agentNameInput.value = '';
+                setTimeout(() => showSpawnStatus(''), 10000);
+            });
+        }
+        if (agentsRefreshBtn) {
+            agentsRefreshBtn.addEventListener('click', () => {
+                fetch('/api/agents').then(r => r.json()).then(d => renderAgents(d.agents)).catch(() => {});
+            });
+        }
+
+        // ─── Profiles & usage display (Phase 7) ─────────────────────────
+        (async () => {
+            try {
+                const res = await fetch('/api/profiles');
+                if (res.ok) {
+                    const data = await res.json();
+                    const sel = document.getElementById('profile-select');
+                    if (sel && data.profiles?.length) {
+                        sel.innerHTML = '<option value="">— choose profile —</option>' +
+                            data.profiles.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
+                        const desc = document.getElementById('profile-description');
+                        sel.addEventListener('change', () => {
+                            const p = data.profiles.find(x => x.id === sel.value);
+                            desc.textContent = p ? p.description : '';
+                            desc.style.display = p ? 'block' : 'none';
+                        });
+                    }
+                }
+            } catch {}
+            const applyBtn = document.getElementById('apply-profile-btn');
+            applyBtn?.addEventListener('click', async () => {
+                const sel = document.getElementById('profile-select');
+                if (!sel?.value) return;
+                applyBtn.disabled = true;
+                try {
+                    const res = await fetch('/api/profiles/apply', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: sel.value })
+                    });
+                    const out = await res.json();
+                    alert(out.message || (out.saved ? 'Profile applied.' : 'Failed to apply profile.'));
+                } catch (e) {
+                    alert('Failed to apply profile.');
+                } finally { applyBtn.disabled = false; }
+            });
+        })();
+
+        setInterval(async () => {
+            try {
+                const res = await fetch('/api/usage');
+                if (!res.ok) return;
+                const u = await res.json();
+                const el = document.getElementById('usage-line');
+                if (el) el.textContent = `${u.calls} calls · ${u.totalTokens} tokens · ${Math.round((u.uptimeSeconds || 0) / 60)}m session`;
+            } catch {}
+        }, 10000);
 
         // UI Tabs Switching
         const navItems = document.querySelectorAll('.nav-item');

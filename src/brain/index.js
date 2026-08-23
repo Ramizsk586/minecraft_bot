@@ -11,6 +11,10 @@ const chatBrain = require('./chat');
 const stuckBrain = require('./stuck');
 const swimBrain = require('./swim');
 const cortex = require('./cortex');
+const huntBrain = require('./hunt');
+const fishingBrain = require('./fishing');
+const homebase = require('./homebase');
+const blockKnowledge = require('../library/blockKnowledge');
 const { resolveItemName } = require('../library/modules/itemNameResolver');
 
 let _brainBot = null;
@@ -206,6 +210,115 @@ const HUNT_DROP_PATTERNS = [
   /^hunt\s+(\d+)?\s*(.+)$/i,
 ];
 
+const FARM_CYCLE_PATTERNS = [
+  /^farm$/i,
+  /^do\s+farm(?:ing)?$/i,
+  /^farm\s+(?:the\s+)?crops?$/i,
+  /^(?:auto[\s-]?)?farm[\s-]?cycle$/i,
+  /^start\s+farming$/i,
+];
+
+const FARM_STATUS_PATTERNS = [
+  /^farm[\s-]?(report|status|check|info)$/i,
+  /^crop[\s-]?status$/i,
+  /^crops?[\s-]?(report|check|info)$/i,
+  /^how\s+(?:are|is)\s+(?:my|the)\s+crops?/i,
+];
+
+const HARVEST_PATTERNS = [
+  /^harvest$/i,
+  /^(?:harvest|reap)\s+(.+)$/i,
+  /^collect\s+crops?$/i,
+];
+
+const PLANT_PATTERNS = [
+  /^plant$/i,
+  /^(?:plant|sow|seed)\s+(?:the\s+)?(.+)$/i,
+];
+
+const BONEMEAL_PATTERNS = [
+  /^bone[\s-]?meal$/i,
+  /^(?:bone[\s-]?meal|fertilize|boost)(?:\s+(?:the\s+)?(.+))?$/i,
+];
+
+const CREATE_FARM_PATTERNS = [
+  /^(?:create|make|build|start|dig)\s+(?:me\s+)?(?:a\s+)?(?:new\s+)?farm$/i,
+];
+
+const HUNT_PATTERNS = [
+  /^go\s+hunting$/i,
+  /^(?:auto[\s-]?)?hunt(?:ing)?(?:\s+mode)?$/i,
+  /^hunt\s+(\d+)?\s*(.*)$/i,
+];
+
+const HUNT_REPORT_PATTERNS = [
+  /^hunt[\s-]?(report|status|check|info)$/i,
+];
+
+const BREED_PATTERNS = [
+  /^breed$/i,
+  /^(?:breed|mate)\s+(?:the\s+)?(.+)$/i,
+];
+
+const FISH_PATTERNS = [
+  /^go\s+fishing$/i,
+  /^fish(?:\s+(\d+))?$/i,
+];
+
+const HOME_GO_PATTERNS = [
+  /^(?:go\s+)?(?:home|bed)$/,
+  /^return\s+to\s+(?:home|bed)$/i,
+];
+
+const HOME_SET_PATTERNS = [
+  /^set\s+(?:this\s+)?(?:as\s+)?my\s*home$/i,
+  /^set\s+home$/i,
+  /^this\s+is\s+home$/i,
+];
+
+const HOME_WHERE_PATTERNS = [
+  /^where.*(home|bed)/i,
+  /^home\s+(status|info)$/i,
+];
+
+const BLOCK_INFO_PATTERNS = [
+  /^(?:block|mine|ore)\s*info\s+(?:about\s+|for\s+|on\s+)?(?:the\s+)?(.+)$/i,
+  /^what\s+is\s+(?:a\s+|an\s+|the\s+)?(.+)\s+block\s*\??$/i,
+];
+
+const TOOL_INFO_PATTERNS = [
+  /^what\s+(?:tool|pickaxe|axe|shovel)\s+(?:do\s+i\s+)?(?:need|is\s+needed|should\s+i\s+use)\s+(?:for|on|to\s+(?:mine|break|harvest))\s+(.+)$/i,
+  /^tool\s+for\s+(.+)$/i,
+  /^how\s+long\s+(?:does\s+)?(?:it\s+take\s+to\s+)?(?:mine|break)\s+(.+)$/i,
+];
+
+
+// Normalize a user word into a crop BLOCK name (for harvest/bonemeal)
+function resolveCropBlockName(raw) {
+  const normalized = raw.trim().toLowerCase().replace(/\s+/g, '_');
+  const aliases = {
+    wheat: 'wheat', wheat_seed: 'wheat', wheat_seeds: 'wheat',
+    carrot: 'carrots', carrots: 'carrots',
+    potato: 'potatoes', potatoes: 'potatoes',
+    beetroot: 'beetroots', beetroots: 'beetroots', beetroot_seed: 'beetroots', beetroot_seeds: 'beetroots',
+    netherwart: 'nether_wart', nether_wart: 'nether_wart',
+  };
+  return aliases[normalized] || normalized;
+}
+
+// Normalize a user word into a seed ITEM name (for planting)
+function resolveSeedItemName(raw) {
+  const normalized = raw.trim().toLowerCase().replace(/\s+/g, '_');
+  const aliases = {
+    wheat: 'wheat_seeds', wheat_seed: 'wheat_seeds', wheat_seeds: 'wheat_seeds', seeds: 'wheat_seeds', seed: 'wheat_seeds',
+    carrot: 'carrot', carrots: 'carrot',
+    potato: 'potato', potatoes: 'potato',
+    beetroot: 'beetroot_seeds', beetroots: 'beetroot_seeds', beetroot_seed: 'beetroot_seeds', beetroot_seeds: 'beetroot_seeds',
+    netherwart: 'nether_wart', nether_wart: 'nether_wart',
+  };
+  return aliases[normalized] || normalized;
+}
+
 async function tryHandle(bot, command, username = null) {
   const trimmed = command.trim().toLowerCase();
 
@@ -228,6 +341,116 @@ async function tryHandle(bot, command, username = null) {
     for (const line of lines) bot.chat(line);
     return true;
   }
+
+  // ── Farming commands (instant, no LLM needed) ─────────────────────────────
+
+  for (const pattern of FARM_STATUS_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    return await handleFarmStatusCommand(bot);
+  }
+
+  for (const pattern of CREATE_FARM_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    return await handleCreateFarmCommand(bot);
+  }
+
+  for (const pattern of FARM_CYCLE_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    return await handleFarmCycleCommand(bot);
+  }
+
+  for (const pattern of HARVEST_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    return await handleHarvestCommand(bot, match[1] || null);
+  }
+
+  for (const pattern of PLANT_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    return await handlePlantCommand(bot, match[1] || null);
+  }
+
+  for (const pattern of BONEMEAL_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    return await handleBonemealCommand(bot, match[1] || null);
+  }
+
+  // ── Hunting commands (instant, no LLM needed) ─────────────────────────────
+
+  for (const pattern of HUNT_REPORT_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    const lines = huntBrain.huntReport(bot);
+    for (const line of lines) bot.chat(line);
+    return true;
+  }
+
+  for (const pattern of HUNT_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    return await handleHuntCommand(bot, match[2] || null, parseInt(match[1], 10) || 1);
+  }
+
+  // ── Breeding / fishing / home commands (instant, no LLM needed) ───────────
+
+  for (const pattern of BREED_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    return await handleBreedCommand(bot, match[1] || null);
+  }
+
+  for (const pattern of FISH_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    return await handleFishCommand(bot, parseInt(trimmed.match(/\d+/)?.[0], 10) || 3);
+  }
+
+  for (const pattern of HOME_SET_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    await homebase.setHome(bot);
+    return true;
+  }
+
+  for (const pattern of HOME_WHERE_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    const bedPos = await homebase.findKnownBed(bot);
+    bot.chat(bedPos ? `🛏️ My bed is at ${Math.round(bedPos.x)}, ${Math.round(bedPos.y)}, ${Math.round(bedPos.z)}.` : 'I don\'t have a bed yet.');
+    return true;
+  }
+
+  for (const pattern of HOME_GO_PATTERNS) {
+    if (!pattern.test(trimmed)) continue;
+    await homebase.returnToBed(bot);
+    return true;
+  }
+
+  // ── Block knowledge queries (instant, no LLM needed) ──────────────────────
+
+  for (const pattern of TOOL_INFO_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    const blockName = match[1].trim().replace(/\s+/g, '_');
+    const req = blockKnowledge.getRequirement(blockName);
+    const secs = blockKnowledge.estimateBreakSeconds(blockName, bot.heldItem?.name || null);
+    if (req.tool) {
+      bot.chat(`${blockName}: needs a ${req.tool}, min tier ${req.minTier}.`);
+      const best = blockKnowledge.recommendInventoryTool(bot, blockName);
+      if (best) bot.chat(`You have: ${best.item.name}${secs != null ? ` (~${secs}s/block)` : ''}.`);
+      else if (secs === Infinity) bot.chat('You cannot harvest this at all with current gear!');
+    } else {
+      bot.chat(`${blockName}: no tool needed${secs != null ? ` (~${secs}s by hand)` : ''}.`);
+    }
+    return true;
+  }
+
+  for (const pattern of BLOCK_INFO_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (!match) continue;
+    const lines = blockKnowledge.summarizeForLLM(bot, match[1]);
+    for (const line of lines.slice(0, 5)) bot.chat(line);
+    return true;
+  }
+
 
   for (const pattern of GEAR_PATTERNS) {
     if (!pattern.test(trimmed)) continue;
@@ -563,6 +786,117 @@ async function handleHuntDropCommand(bot, username, itemName, count = 1) {
   return true;
 }
 
+async function handleFarmCycleCommand(bot) {
+  if (!bot.executeAction) {
+    bot.chat('Farm action is not ready yet.');
+    return true;
+  }
+  await bot.executeAction({ action: 'farm_cycle' });
+  return true;
+}
+
+async function handleHarvestCommand(bot, rawTarget) {
+  if (!bot.executeAction) {
+    bot.chat('Harvest action is not ready yet.');
+    return true;
+  }
+  const crop = rawTarget ? resolveCropBlockName(rawTarget) : 'all';
+  await bot.executeAction({ action: 'harvest', crop, replant: true });
+  return true;
+}
+
+async function handlePlantCommand(bot, rawTarget) {
+  if (!bot.executeAction) {
+    bot.chat('Plant action is not ready yet.');
+    return true;
+  }
+  const crop = rawTarget ? resolveSeedItemName(rawTarget) : 'all';
+  await bot.executeAction({ action: 'plant', crop });
+  return true;
+}
+
+async function handleBonemealCommand(bot, rawTarget) {
+  if (!bot.executeAction) {
+    bot.chat('Bonemeal action is not ready yet.');
+    return true;
+  }
+  const crop = rawTarget ? resolveCropBlockName(rawTarget) : 'all';
+  await bot.executeAction({ action: 'bonemeal', crop });
+  return true;
+}
+
+async function handleCreateFarmCommand(bot) {
+  if (!bot.executeAction) {
+    bot.chat('Create farm action is not ready yet.');
+    return true;
+  }
+  // Defaults to a 9x9 farm (one water source hydrates the whole plot)
+  await bot.executeAction({ action: 'create_farm' });
+  return true;
+}
+
+async function handleFarmStatusCommand(bot) {
+  if (!bot.executeAction) {
+    bot.chat('Farm status is not ready yet.');
+    return true;
+  }
+  const result = await bot.executeAction({ action: 'farm_status' });
+  if (result && Array.isArray(result.report)) {
+    for (const line of result.report.slice(0, 6)) bot.chat(line);
+  } else {
+    bot.chat('Could not read farm status right now.');
+  }
+  return true;
+}
+
+async function handleHuntCommand(bot, rawTarget, count) {
+  if (!bot.executeAction) {
+    bot.chat('Hunt action is not ready yet.');
+    return true;
+  }
+
+  const target = rawTarget ? rawTarget.trim() : null;
+  let mob = null;
+  if (target) {
+    mob = huntBrain.resolveMobName(target);
+    if (!mob && !['any', 'animal', 'animals', 'some', 'food', 'meat'].includes(target.toLowerCase())) {
+      bot.chat(`I can hunt: ${huntBrain.HUNTABLE_MOBS.join(', ')}.`);
+      return true;
+    }
+  }
+
+  await bot.executeAction({ action: 'hunt', mob, count });
+  return true;
+}
+
+async function handleBreedCommand(bot, rawTarget) {
+  if (!bot.executeAction) {
+    bot.chat('Breed action is not ready yet.');
+    return true;
+  }
+  const target = rawTarget ? rawTarget.trim().toLowerCase() : null;
+  let mob = null;
+  if (target && !['animals', 'animal', 'any', 'all', 'some'].includes(target)) {
+    mob = huntBrain.resolveMobName(target);
+    if (!mob || !huntBrain.BREED_FOODS[mob]) {
+      bot.chat(`I can breed: ${Object.keys(huntBrain.BREED_FOODS).join(', ')}.`);
+      return true;
+    }
+  }
+  await bot.executeAction({ action: 'breed', mob });
+  return true;
+}
+
+async function handleFishCommand(bot, count) {
+  if (!bot.executeAction) {
+    bot.chat('Fish action is not ready yet.');
+    return true;
+  }
+  await bot.executeAction({ action: 'fish', count });
+  return true;
+}
+
+
 // Old autonomyTick, startAutonomy, stopAutonomy removed.
 // All autonomous behavior is now handled by the Cortex unified loop.
 
@@ -632,5 +966,9 @@ module.exports = {
   chat: chatBrain,
   stuck: stuckBrain,
   swim: swimBrain,
+  hunt: huntBrain,
+  fishing: fishingBrain,
+  homebase: homebase,
+  blocks: blockKnowledge,
   cortex,
 };

@@ -7,7 +7,7 @@ You respond ONLY with a JSON array of actions. Do not output any other text.
 Each action in the array must be one of the standard bot actions:
 - {"action": "goto", "x": number, "y": number, "z": number}
 - {"action": "mine", "block": "block_name", "count": number}
-- {"action": "craft", "item": "item_name", "count": number}
+- {"action": "craft", "item": "item_name", "count": number} (The bot's crafting engine automatically resolves log/plank/stick sub-dependencies and places crafting tables on demand)
 - {"action": "equip", "item": "item_name"}
 - {"action": "place", "block": "block_name", "x": number, "y": number, "z": number}
 - {"action": "build_house", "blueprint": "home|farm|etc", "x": number, "y": number, "z": number, "facing": "north|south|etc"}
@@ -16,7 +16,7 @@ Each action in the array must be one of the standard bot actions:
 Example Goal: "make a stone pickaxe"
 Example Output:
 [
-  {"action": "mine", "block": "stone", "count": 3},
+  {"action": "mine", "block": "cobblestone", "count": 3},
   {"action": "craft", "item": "stone_pickaxe", "count": 1},
   {"action": "equip", "item": "stone_pickaxe"}
 ]`;

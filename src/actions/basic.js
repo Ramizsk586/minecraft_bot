@@ -86,42 +86,26 @@ function register(bot, goals) {
     },
 
     craft: async (action) => {
-      const craftingTable = bot.findBlock({
-        matching: bot.registry.blocksByName['crafting_table']?.id,
-        maxDistance: 32,
-      });
+      const craftBrain = require('../brain/craft');
+      const itemNameResolver = require('../library/modules/itemNameResolver');
 
-      if (craftingTable) {
-        try {
-          await bot.pathfinder.goto(new goals.GoalNear(
-            craftingTable.position.x,
-            craftingTable.position.y,
-            craftingTable.position.z,
-            3
-          ));
-        } catch (err) {
-          console.log('Could not reach crafting table:', err.message);
-        }
-      }
-
-      const itemId = bot.registry.itemsByName[action.item]?.id;
-      if (!itemId) {
-        bot.chat(`Unknown item: ${action.item}`);
+      const rawItem = action.item || action.target || action.name || '';
+      if (!rawItem) {
+        bot.chat("What item would you like me to craft?");
         return;
       }
 
-      const recipes = bot.recipesFor(itemId, null, 1, craftingTable);
+      const resolvedName = itemNameResolver.resolveItemName(rawItem);
+      const count = action.count || action.quantity || 1;
 
-      if (!recipes.length) {
-        bot.chat(`Don't know how to craft ${action.item} or missing ingredients.`);
-        return;
-      }
+      bot.chat(`🔨 Crafting ${count}x ${resolvedName.replace(/_/g, ' ')}...`);
 
-      try {
-        await bot.craft(recipes[0], action.count || 1, craftingTable);
-        bot.chat(`Crafted ${action.count || 1} ${action.item}!`);
-      } catch (err) {
-        bot.chat(`Failed to craft ${action.item}: ${err.message}`);
+      const result = await craftBrain.craft(bot, resolvedName, count, { silent: false });
+      if (result.success) {
+        bot.chat(`✅ Successfully crafted ${count}x ${resolvedName.replace(/_/g, ' ')}!`);
+      } else {
+        bot.chat(`❌ Couldn't craft ${resolvedName.replace(/_/g, ' ')}: ${result.reason}`);
+        craftBrain.showMissingMaterials(bot, resolvedName, count, { silent: false });
       }
     },
 
@@ -228,30 +212,22 @@ function register(bot, goals) {
     },
 
     find_block: async (action) => {
-      const blockName = action.block;
-      if (!blockName) {
-        bot.chat('find_block: Please specify a block name.');
-        return;
-      }
-      
-      const blockType = bot.registry.blocksByName[blockName];
-      if (!blockType) {
-        bot.chat(`find_block: Block "${blockName}" is not known.`);
+      const rawQuery = action.block || action.target || action.name || '';
+      if (!rawQuery) {
+        bot.chat('find_block: Please specify a block or category name (e.g. iron, coal, logs, chest).');
         return;
       }
 
-      const found = bot.findBlocks({
-        matching: blockType.id,
-        maxDistance: 48,
-        count: 5,
-      });
+      const spatialFinder = require('../library/modules/spatialFinder');
+      const searchRes = spatialFinder.findBlocksAndClusters(bot, rawQuery, 48, 64);
 
-      if (found.length > 0) {
-        const nearest = found[0];
-        bot.chat(`Found ${found.length}x ${blockName} nearby. Nearest is at: ${nearest.x}, ${nearest.y}, ${nearest.z}.`);
-        console.log(`[find_block] Found ${blockName} at ${nearest.x},${nearest.y},${nearest.z}`);
+      if (searchRes.totalBlocks > 0) {
+        const topCluster = searchRes.clusters[0];
+        const label = topCluster.isVein ? `vein of ${topCluster.count}x` : `single`;
+        bot.chat(`🔍 Found ${searchRes.totalBlocks}x ${searchRes.query} nearby in ${searchRes.totalClusters} cluster(s). Nearest ${label} ${topCluster.blockName} is ${topCluster.nearestDistance}m away at (${Math.floor(topCluster.centroid.x)}, ${Math.floor(topCluster.centroid.y)}, ${Math.floor(topCluster.centroid.z)}).`);
+        console.log(`[find_block] Found ${searchRes.totalBlocks}x ${rawQuery} across ${searchRes.totalClusters} clusters. Top cluster: ${topCluster.centroid}`);
       } else {
-        bot.chat(`I couldn't find any ${blockName} in a 48 block radius.`);
+        bot.chat(`I couldn't find any ${rawQuery} within a 48 block radius.`);
       }
     },
 

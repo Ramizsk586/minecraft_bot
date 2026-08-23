@@ -3,6 +3,7 @@
 // strongest option, and drives melee/ranged attacks without AI calls.
 
 const { sleep, digSafely } = require('../utils');
+const tactics = require('./tactics');
 
 const ATTACK_TICK_MS = 550;
 const TAUNT_COOLDOWN_MS = 4500;
@@ -534,13 +535,8 @@ async function startAttack(bot, target, options = {}) {
 
   const best = await prepareCombatWeapon(bot);
 
-  // Auto-equip shield to off-hand if we have one
-  const shield = bot.inventory.items().find(i => i.name === 'shield');
-  if (shield) {
-    try {
-      await bot.equip(shield, 'off-hand');
-    } catch {}
-  }
+  // Full loadout: shield to off-hand + strongest owned armor per slot
+  await tactics.ensureCombatLoadout(bot).catch(() => {});
 
   const enemyName = describeEntity(target);
   const combatState = {
@@ -557,6 +553,8 @@ async function startAttack(bot, target, options = {}) {
     strafeDir: 'left',
     lastStrafeSwitch: 0,
     isBlocking: false,
+    hitRunBackUntil: 0,
+    tickCount: 0,
     coordinatorToken: combatToken || null,
   };
 
@@ -612,19 +610,20 @@ async function startAttack(bot, target, options = {}) {
 
     state.lastSeenAt = Date.now();
 
+    // Periodic loadout re-check (armor swaps after death, shield recovery)
+    state.tickCount = (state.tickCount || 0) + 1;
+    if (state.tickCount % 8 === 0) {
+      await tactics.ensureCombatLoadout(bot).catch(() => {});
+    }
+
     const distance = bot.entity.position.distanceTo(activeTarget.position);
     const weapon = await prepareCombatWeapon(bot);
     const weaponData = weapon?.weaponData || null;
     const obstacle = findCombatObstacle(bot, activeTarget);
-    const hasShield = hasShieldEquipped(bot);
-    const isRangedThreat = ['skeleton', 'stray', 'pillager'].includes(activeTarget.name);
-    const isExplosiveThreat = ['creeper'].includes(activeTarget.name);
-    const shouldBlock =
-      hasShield && (
-        (isRangedThreat && distance >= 4 && distance <= 16) ||
-        (isExplosiveThreat && distance <= 5) ||
-        (bot.health <= 10 && distance <= 3.5)
-      );
+
+    // Smart shield decision (reactive: projectiles / blasts / hurt turtling)
+    const shieldCheck = tactics.shouldRaiseShield(bot, activeTarget, distance);
+    const shouldBlock = shieldCheck.block;
 
     if (state.isDiggingPath) {
       return;
@@ -635,6 +634,23 @@ async function startAttack(bot, target, options = {}) {
       if (tunneled) {
         return;
       }
+    }
+
+    // Impact imminent (projectile in flight / blast about to pop):
+    // stand still, face the threat, turtle. Blocking while moving is useless
+    // (sneak speed) and the 90° cone needs us facing the danger anyway.
+    if (shouldBlock && (shieldCheck.reason === 'projectile' || shieldCheck.reason === 'explosive')) {
+      stopMovement(bot);
+      try { await bot.lookAt(activeTarget.position.offset(0, 1.2, 0), true); } catch {}
+      setShieldBlocking(bot, true);
+      return;
+    }
+
+    // Creeper hit-and-run window: we just struck it — back out of fuse range
+    if (tactics.handleHitRun(bot, activeTarget, distance, state)) {
+      try { await bot.lookAt(activeTarget.position.offset(0, 1.2, 0), true); } catch {}
+      setShieldBlocking(bot, false);
+      return;
     }
 
     approachTarget(bot, activeTarget, distance, state);
@@ -662,14 +678,12 @@ async function startAttack(bot, target, options = {}) {
       bot.setControlState('sprint', false);
       await fireRanged(bot, activeTarget, weaponData).catch(() => strikeMelee(bot, activeTarget, weapon).catch(() => {}));
     } else {
-      if (shouldBlock && distance > 3.2) {
-        return;
-      }
       if (obstacle && distance <= 4.5) {
         const tunneled = await digTowardTarget(bot, activeTarget, state).catch(() => false);
         if (tunneled) return;
       }
       await strikeMelee(bot, activeTarget, weapon).catch(() => {});
+      tactics.afterMeleeStrike(activeTarget, state);
     }
 
     if (Date.now() - state.lastTauntAt > TAUNT_COOLDOWN_MS) {
@@ -727,6 +741,7 @@ function combatReport(bot) {
   const active = bot._combatState;
 
   lines.push(`Combat Report | Health: ${bot.health}/20 | Food: ${bot.food}/20`);
+  lines.push(tactics.loadoutSummary(bot));
 
   if (active?.target?.isValid) {
     const distance = bot.entity.position.distanceTo(active.target.position).toFixed(1);

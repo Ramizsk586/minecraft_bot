@@ -67,7 +67,7 @@ OPENROUTER_SITE_URL=https://your-site.example
 OPENROUTER_APP_NAME=Minecraft AI Bot
 
 # Ollama Settings (Used if PROVIDER=ollama)
-# Base URL for Ollama local API. Defaults to http://ollama.com/v1 in code if empty.
+# Base URL for Ollama local API. Defaults to http://localhost:11434/v1 in code if empty.
 # LLM_API_BASE=http://localhost:11434/v1
 # LLM_MODEL=llama3
 
@@ -149,8 +149,26 @@ You can instruct the bot to perform complex workflows. Examples:
 1. **Input**: You type `!<command>` in Minecraft chat (or talk to the bot normally without a prefix for conversational chat).
 2. **Brain Check**: The internal brain checks if it is an instant-action command. If it is, the bot executes it directly without hitting the LLM.
 3. **LLM Reasoning**: For complex requests, the bot collects the current world state (coordinates, inventory, nearby entities) and sends it to the LLM (OpenRouter/Ollama).
-4. **Action Execution**: The model responds with a structured JSON action object. The bot parses and executes the task sequence (e.g. going to a location, mining blocks, crafting requirements).
+4. **Action Execution**: The model responds with a structured JSON action object. The bot validates the plan (typo-repairs item/block names against the game registry), then parses and executes the task sequence.
 5. **Autonomy Loop**: Under the hood, the **Cortex Orchestrator** monitors vital stats (like hunger and threats) in the background to ensure safety.
+
+---
+
+## Advanced Tuning (env vars)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `RELEVANT_ACTIONS_COUNT` | `10` | How many retrieved action docs to inject per prompt (`-1` = always send the full catalog). Lower values save tokens; retrieval picks actions matching your request each turn. |
+| `LLM_AUTONOMY_MODEL` | *(chat model)* | Separate (e.g. cheaper/faster) model for background autonomy ticks. |
+| `LLM_EMBEDDING_MODEL` | provider default | Embedding model for long-term memory retrieval. |
+| `DASHBOARD_PORT` / `DASHBOARD_HOST` | `3000` / `127.0.0.1` | Dashboard bind address. Keep on localhost unless you need LAN access. |
+| `DASHBOARD_TOKEN` | random per boot | Fixed auth token for the dashboard control plane. |
+| `AI_AUTONOMY_MODE` | `llm` | `llm` supervisor or `rl` (Q-learning engine). |
+
+Notes:
+- Conversation history older than ~10 exchanges is **summarized into a rolling memory note** instead of dropped; raw transcripts are archived under `memory_db/histories/`.
+- Plans with unknown actions or misspelled item names get one automatic LLM self-repair round before execution.
+- If a provider rejects strict JSON-schema output, the bot transparently falls back to plain prompting + JSON extraction.
 
 ---
 
@@ -158,6 +176,20 @@ You can instruct the bot to perform complex workflows. Examples:
 
 - **Be Specific**: Detailed directions (e.g., `!mine 10 iron_ore`) work better than vague requests (e.g., `!get iron`).
 - **Use !stop**: If the bot is stuck or performing a long-running activity you want to abort, type `!stop`.
-- **Autonomy**: The bot remembers up to 10 back-and-forth messages. Use `!reset` if it gets confused or you want to start a new sequence of tasks.
+- **Autonomy**: The bot summarizes older conversation into a rolling memory note. Use `!reset` if it gets confused or you want to start a new sequence of tasks.
 - **Safety**: Make sure `OWNER_USERNAME` matches your Minecraft username exactly so the bot responds to you.
+
+## Advanced Features
+
+| Feature | Command / Where | Requirement |
+|---|---|---|
+| **Model-written code** | `!code build a spiral staircase` in chat | `ALLOW_INSECURE_CODING=true`. Model writes JS against the action/skill API; runs sandboxed with lint + retry feedback. |
+| **Vision** | `!look`, `!look at <player>`, `!what do you see` | Set `VISION_MODEL`. Pixel screenshots additionally need the optional native render stack (`npm i canvas gl node-canvas-webgl prismarine-viewer` + C++ build tools); otherwise a rich textual scene description is used automatically. |
+| **Multiple bots** | Dashboard → *Agents* panel: name + **Start Agent** | Each agent runs as its own process with isolated memory (`memory_db/<name>/`). Message any agent from the panel. |
+| **Profile presets** | Settings tab → *Profile Preset* → Apply | Ships `survival`, `builder`, `assistant` presets (persona + autonomy tuning) in `profiles/`. |
+| **Usage tracking** | Settings tab usage line, `GET /api/usage` | Always on. Per-slot token totals (chat/autonomy/coding/vision). |
+| **Prompt logging** | `LOG_ALL_PROMPTS=true` | Writes every LLM request/response pair to `logs/prompts/`. |
+| **Benchmarks** | `npm run eval evals/example_tasks.json` | Requires a running Minecraft server. Results in `experiments/results/`. |
+
+---
 

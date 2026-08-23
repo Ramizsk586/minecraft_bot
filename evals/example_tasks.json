@@ -1,0 +1,33 @@
+{
+  "tasks": [
+    {
+      "task_id": "cook_bread_basic",
+      "type": "cooking",
+      "timeout": 300,
+      "goal": "Craft 1 bread and keep it in your inventory.",
+      "target": { "bread": 1 },
+      "initial_inventory": { "0": [["wheat", 3]] }
+    },
+    {
+      "task_id": "techtree_wooden_pickaxe",
+      "type": "techtree",
+      "timeout": 300,
+      "goal": "Craft 1 wooden_pickaxe.",
+      "target": { "wooden_pickaxe": 1 },
+      "initial_inventory": { "0": [["oak_log", 4]] }
+    },
+    {
+      "task_id": "cook_stew_hells_kitchen",
+      "type": "cooking",
+      "timeout": 600,
+      "goal": "Two agents cooperate: agent 0 cooks bread, agent 1 cooks baked_potato.",
+      "target": ["bread", "baked_potato"],
+      "number_of_target": 1,
+      "agent_count": 2,
+      "initial_inventory": {
+        "0": [["wheat", 3]],
+        "1": [["potato", 3]]
+      }
+    }
+  ]
+}

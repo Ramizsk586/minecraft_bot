@@ -84,82 +84,86 @@ function installCompactChat(bot, options = {}) {
 
 const TOOL_FOR_BLOCK = {
   // Pickaxe blocks
-  stone: 'pickaxe', cobblestone: 'pickaxe', deepslate: 'pickaxe',
-  granite: 'pickaxe', diorite: 'pickaxe', andesite: 'pickaxe',
+  stone: 'pickaxe', cobblestone: 'pickaxe', deepslate: 'pickaxe', cobbled_deepslate: 'pickaxe',
+  granite: 'pickaxe', diorite: 'pickaxe', andesite: 'pickaxe', tuff: 'pickaxe', calcite: 'pickaxe',
   coal_ore: 'pickaxe', iron_ore: 'pickaxe', gold_ore: 'pickaxe',
   diamond_ore: 'pickaxe', emerald_ore: 'pickaxe', lapis_ore: 'pickaxe',
-  redstone_ore: 'pickaxe', copper_ore: 'pickaxe', nether_quartz_ore: 'pickaxe',
+  redstone_ore: 'pickaxe', copper_ore: 'pickaxe', nether_quartz_ore: 'pickaxe', nether_gold_ore: 'pickaxe',
   deepslate_coal_ore: 'pickaxe', deepslate_iron_ore: 'pickaxe',
   deepslate_gold_ore: 'pickaxe', deepslate_diamond_ore: 'pickaxe',
   deepslate_emerald_ore: 'pickaxe', deepslate_lapis_ore: 'pickaxe',
   deepslate_redstone_ore: 'pickaxe', deepslate_copper_ore: 'pickaxe',
-  obsidian: 'pickaxe', netherrack: 'pickaxe', basalt: 'pickaxe',
+  raw_iron_block: 'pickaxe', raw_gold_block: 'pickaxe', raw_copper_block: 'pickaxe',
+  iron_block: 'pickaxe', gold_block: 'pickaxe', diamond_block: 'pickaxe', netherite_block: 'pickaxe',
+  obsidian: 'pickaxe', crying_obsidian: 'pickaxe', netherrack: 'pickaxe', basalt: 'pickaxe', polished_basalt: 'pickaxe', smooth_basalt: 'pickaxe',
+  blackstone: 'pickaxe', polished_blackstone: 'pickaxe',
   sandstone: 'pickaxe', red_sandstone: 'pickaxe',
-  bricks: 'pickaxe', nether_bricks: 'pickaxe',
+  bricks: 'pickaxe', nether_bricks: 'pickaxe', stone_bricks: 'pickaxe',
   end_stone: 'pickaxe', purpur_block: 'pickaxe',
   terracotta: 'pickaxe', prismarine: 'pickaxe',
-  furnace: 'pickaxe', blast_furnace: 'pickaxe', smoker: 'pickaxe',
+  furnace: 'pickaxe', blast_furnace: 'pickaxe', smoker: 'pickaxe', anvil: 'pickaxe',
   // Axe blocks
   oak_log: 'axe', spruce_log: 'axe', birch_log: 'axe',
   jungle_log: 'axe', acacia_log: 'axe', dark_oak_log: 'axe',
-  mangrove_log: 'axe', cherry_log: 'axe',
+  mangrove_log: 'axe', cherry_log: 'axe', crimson_stem: 'axe', warped_stem: 'axe',
   oak_planks: 'axe', spruce_planks: 'axe', birch_planks: 'axe',
   jungle_planks: 'axe', acacia_planks: 'axe', dark_oak_planks: 'axe',
-  crafting_table: 'axe', chest: 'axe', barrel: 'axe',
-  bookshelf: 'axe',
+  mangrove_planks: 'axe', cherry_planks: 'axe', crimson_planks: 'axe', warped_planks: 'axe',
+  crafting_table: 'axe', chest: 'axe', barrel: 'axe', trapped_chest: 'axe',
+  bookshelf: 'axe', chiseled_bookshelf: 'axe',
   // Shovel blocks
   dirt: 'shovel', grass_block: 'shovel', sand: 'shovel',
   gravel: 'shovel', clay: 'shovel', soul_sand: 'shovel',
   soul_soil: 'shovel', red_sand: 'shovel', podzol: 'shovel',
-  mycelium: 'shovel', mud: 'shovel', snow: 'shovel',
-  snow_block: 'shovel', farmland: 'shovel',
+  mycelium: 'shovel', mud: 'shovel', muddy_mangrove_roots: 'shovel', snow: 'shovel',
+  snow_block: 'shovel', farmland: 'shovel', dirt_path: 'shovel',
   // Hoe blocks
   hay_block: 'hoe', dried_kelp_block: 'hoe',
-  target: 'hoe', shroomlight: 'hoe',
+  target: 'hoe', shroomlight: 'hoe', nether_wart_block: 'hoe', warped_wart_block: 'hoe',
+  sponge: 'hoe', wet_sponge: 'hoe', sculk: 'hoe', sculk_catalyst: 'hoe', sculk_vein: 'hoe',
   // Shears
-  cobweb: 'shears',
+  cobweb: 'shears', vine: 'shears', glow_lichen: 'shears',
 };
 
 const TOOL_TIERS = ['netherite', 'diamond', 'iron', 'golden', 'stone', 'wooden'];
 
 function inferPreferredToolType(blockName = '') {
   if (TOOL_FOR_BLOCK[blockName]) return TOOL_FOR_BLOCK[blockName];
-  if (blockName.includes('log') || blockName.includes('wood') || blockName.includes('planks')) return 'axe';
-  if (blockName.includes('leaves') || blockName.includes('wool')) return 'shears';
-  if (['dirt', 'grass_block', 'sand', 'gravel', 'clay', 'mud', 'snow', 'snow_block'].includes(blockName)) return 'shovel';
-  if (blockName.includes('ore') || blockName.includes('stone') || blockName.includes('deepslate') || blockName.includes('brick')) return 'pickaxe';
-  return null;
+  return miningRules.inferBlockToolType(blockName);
 }
 
 /**
- * Find the best tool in inventory for a given block name.
- * Returns the inventory item or null.
+ * Checks if the bot is in a dangerous or emergency situation (drowning, lava, low health, active combat).
+ */
+function isEmergencySituation(bot, options = {}) {
+  if (options.emergency || options.force) return true;
+  if (!bot || !bot.entity) return false;
+
+  const isDrowning = typeof bot.oxygenLevel === 'number' && bot.oxygenLevel < 12;
+  const isInLava = bot.isInLava || (bot.entity && bot.entity.isInLava);
+  const isUnderAttack = !!(bot._combatState?.target || (bot.pvp && bot.pvp.target));
+  const lowHealthEmergency = typeof bot.health === 'number' && bot.health <= 6;
+
+  return isDrowning || isInLava || isUnderAttack || lowHealthEmergency;
+}
+
+/**
+ * Find the best tool in inventory for a given block name using the Tool Pointing & Ranking System.
+ * Returns the highest-rated inventory item or null.
  */
 function findBestTool(bot, blockName) {
-  const requirement = miningRules.getBlockRequirement(blockName);
-  const toolType = requirement?.tool || inferPreferredToolType(blockName);
-  if (!toolType) return null;
-
-  const items = bot.inventory.items();
-  if (toolType === 'shears') {
-    const shears = items.find(i => i.name === 'shears');
-    if (!shears) return null;
-    const check = miningRules.checkToolForBlock(shears, blockName);
-    return check.willDrop ? shears : null;
+  if (!bot || !blockName) return null;
+  const ranked = miningRules.rankInventoryToolsForBlock(bot, blockName);
+  if (ranked.length > 0 && ranked[0].score > 0) {
+    return ranked[0].item;
   }
 
-  for (const tier of TOOL_TIERS) {
-    const toolName = `${tier}_${toolType}`;
-    const found = items.find(i => i.name === toolName);
-    if (!found) continue;
-
-    if (requirement) {
-      const check = miningRules.checkToolForBlock(found, blockName);
-      if (!check.willDrop) continue;
-    }
-
-    return found;
+  const toolType = inferPreferredToolType(blockName);
+  if (toolType) {
+    const fallback = bot.inventory.items().find(i => i.name.endsWith(`_${toolType}`) || i.name === toolType);
+    if (fallback) return fallback;
   }
+
   return null;
 }
 
@@ -206,11 +210,50 @@ async function equipSafeToolForBlock(bot, blockName, options = {}) {
 }
 
 async function digSafely(bot, block, options = {}) {
-  if (!block || block.name === 'air' || block.name === 'cave_air') {
+  if (!block || block.name === 'air' || block.name === 'cave_air' || block.name === 'void_air') {
     return { success: false, reason: 'no block to dig' };
   }
 
-  const { tool, check } = await equipSafeToolForBlock(bot, block.name, { requireDrops: true, ...options });
+  const isEmergency = isEmergencySituation(bot, options);
+
+  if (isEmergency) {
+    console.log(`[DigSafely] ⚡ Emergency situation detected! Bypassing tool/drop checks for ${block.name}`);
+    if (!bot.heldItem) {
+      const anyTool = bot.inventory.items().find(i =>
+        i.name.includes('pickaxe') || i.name.includes('axe') || i.name.includes('shovel') || i.name.includes('sword')
+      );
+      if (anyTool) {
+        try { await bot.equip(anyTool, 'hand'); } catch {}
+      }
+    }
+
+    if (!bot.canDigBlock(block)) {
+      return { success: false, reason: `${block.name} is not diggable from here`, tool: bot.heldItem };
+    }
+
+    try {
+      await bot.dig(block, true);
+      return { success: true, reason: 'emergency_dig_success', tool: bot.heldItem };
+    } catch (err) {
+      return { success: false, reason: `emergency dig failed: ${err.message}`, tool: bot.heldItem };
+    }
+  }
+
+  // Normal mode — proper tool priority & on-demand tool crafting
+  let { tool, check } = await equipSafeToolForBlock(bot, block.name, { requireDrops: true, ...options });
+
+  if ((!check.willDrop || !tool) && options.autoCraftTool !== false) {
+    try {
+      const craftBrain = require('./brain/craft');
+      const craftedTool = await craftBrain.ensureToolForBlock(bot, block.name);
+      if (craftedTool) {
+        const recheck = await equipSafeToolForBlock(bot, block.name, { requireDrops: true, ...options });
+        tool = recheck.tool;
+        check = recheck.check;
+      }
+    } catch {}
+  }
+
   if (!check.canMine || (options.requireDrops !== false && !check.willDrop)) {
     return { success: false, reason: check.reason, tool };
   }

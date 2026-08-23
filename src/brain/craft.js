@@ -68,6 +68,7 @@ const CRAFT_ALIASES = {
   table: 'crafting_table',
   workbench: 'crafting_table',
   craftingtable: 'crafting_table',
+  bed: 'white_bed',
   sticks: 'stick',
   planks: 'planks',
 };
@@ -146,8 +147,11 @@ const RECIPES = {
   bowl:       { category: 'basic',   cost: { _planks: 3 },    output: 4, needsTable: true, description: '3 Planks → 4 Bowls' },
   
   // ── Newly Added Recipes ──
+  bone_meal:  { category: 'basic',   cost: { bone: 1 },      output: 3, needsTable: false, description: 'Bone → 3 Bone Meal' },
   white_wool: { category: 'basic',   cost: { string: 4 },    output: 1, needsTable: true, description: '4 String → White Wool' },
   bed:        { category: 'basic',   cost: { _planks: 3, white_wool: 3 }, output: 1, needsTable: true, description: '3 Planks + 3 Wool → Bed' },
+  white_bed:  { category: 'basic',   cost: { _planks: 3, white_wool: 3 }, output: 1, needsTable: true, description: '3 Planks + 3 Wool → White Bed' },
+  fishing_rod:{ category: 'tool',    cost: { _sticks: 3, string: 2 }, output: 1, needsTable: true, description: '3 Sticks + 2 String → Fishing Rod' },
   shears:     { category: 'tool',    cost: { iron_ingot: 2 }, output: 1, needsTable: true, description: '2 Iron Ingot → Shears' },
   bow:        { category: 'weapon',  cost: { stick: 3, string: 3 }, output: 1, needsTable: true, description: '3 Sticks + 3 Strings → Bow' },
   arrow:      { category: 'basic',   cost: { flint: 1, stick: 1, feather: 1 }, output: 4, needsTable: true, description: 'Flint + Stick + Feather → 4 Arrows' },
@@ -1232,6 +1236,45 @@ function craftReport(bot) {
   return lines;
 }
 
+/**
+ * Ensures the bot has a valid tool equipped for a specific block name.
+ * If no valid tool exists in inventory, attempts to craft one on demand.
+ */
+async function ensureToolForBlock(bot, blockName) {
+  if (!bot || !blockName) return null;
+  const miningRules = require('./miningRules');
+  const req = miningRules.getBlockRequirement(blockName);
+
+  let toolType = req ? req.tool : null;
+  if (!toolType) {
+    if (blockName.includes('log') || blockName.includes('planks') || blockName.includes('wood')) toolType = 'axe';
+    else if (blockName.includes('ore') || blockName.includes('stone') || blockName.includes('deepslate')) toolType = 'pickaxe';
+    else if (['dirt', 'grass_block', 'sand', 'gravel', 'clay', 'mud'].includes(blockName)) toolType = 'shovel';
+  }
+
+  if (!toolType || toolType === 'shears' || toolType === 'hoe') return null;
+
+  // Check if we already have a suitable tool in inventory
+  const existing = bot.inventory.items().find(i => i.name.endsWith(`_${toolType}`) || i.name === toolType);
+  if (existing) {
+    try { await bot.equip(existing, 'hand'); } catch {}
+    return existing;
+  }
+
+  // Try crafting the best available tier tool for this toolType
+  const result = await craftBestTiered(bot, toolType, 1, { silent: true });
+  if (result.success) {
+    const crafted = bot.inventory.items().find(i => i.name === result.crafted);
+    if (crafted) {
+      try { await bot.equip(crafted, 'hand'); } catch {}
+      return crafted;
+    }
+  }
+
+  return null;
+}
+
+
 module.exports = {
   RECIPES,
   MATERIAL_TIERS,
@@ -1249,6 +1292,7 @@ module.exports = {
   craftFoodIfPossible,
   ensureWeapon,
   ensureArmor,
+  ensureToolForBlock,
   // Helpers
   countItem,
   countAnyOf,

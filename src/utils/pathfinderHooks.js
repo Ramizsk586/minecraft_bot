@@ -44,7 +44,7 @@ function applyHooks(bot) {
       
       // Clean up previous hooks if any
       movements.exclusionAreasStep = movements.exclusionAreasStep.filter(f => 
-        !['stallPenaltyHook', 'mobHazardHook', 'lavaFirePenaltyHook', 'deepHolePenaltyHook'].includes(f.name)
+        !['stallPenaltyHook', 'mobHazardHook', 'lavaFirePenaltyHook', 'deepHolePenaltyHook', 'ravineCliffPenaltyHook'].includes(f.name)
       );
 
       // 1. Stall Exclusion Hook
@@ -127,10 +127,25 @@ function applyHooks(bot) {
         return 0;
       };
 
+      // 5. Ravine & Cliff Chasm Hazard Hook (Advanced 3D Drop Classifier)
+      const caveFinder = require('../library/modules/caveFinder');
+      const ravineCliffPenaltyHook = function ravineCliffPenaltyHook(block) {
+        if (!block || !block.position) return 0;
+        const hazard = caveFinder.classifyTerrainHazard(bot, block.position);
+
+        if (hazard.level === 'fatal') return 15000;
+        if (hazard.level === 'extreme') return 9000 + (hazard.dropDistance * 400);
+        if (hazard.level === 'high') return 5000 + (hazard.dropDistance * 250);
+        if (hazard.level === 'moderate') return 2000;
+
+        return 0;
+      };
+
       movements.exclusionAreasStep.push(stallPenaltyHook);
       movements.exclusionAreasStep.push(mobHazardHook);
       movements.exclusionAreasStep.push(lavaFirePenaltyHook);
       movements.exclusionAreasStep.push(deepHolePenaltyHook);
+      movements.exclusionAreasStep.push(ravineCliffPenaltyHook);
 
       movements.allowDoors = true;
       movements.allowParkour = true;

@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const { LocalIndex } = require('vectra');
 
-const DB_DIR = path.join(__dirname, '../../memory_db');
+// Multi-agent support: named agents get their own namespaced data directory.
+const DB_DIR = path.join(__dirname, '../../memory_db', process.env.AGENT_NAME || '');
 const MAP_PATH = path.join(DB_DIR, 'memory_map.json');
 const INDEX_DIR = path.join(DB_DIR, 'index');
 const SHORT_ID_PREFIX = 'MEM-';
@@ -84,10 +85,8 @@ async function getEmbedding(text) {
         headers['Authorization'] = `Bearer ${config.llmApiKey}`;
       }
       
-      let embedModel = 'text-embedding-3-small';
-      if (config.provider === 'ollama') {
-        embedModel = 'nomic-embed-text';
-      }
+      let embedModel = config.embeddingModel
+        || (config.provider === 'ollama' ? 'nomic-embed-text' : 'text-embedding-3-small');
       
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 4000);
@@ -398,4 +397,6 @@ module.exports = {
   findLocation,
   rememberFact,
   searchByCategory,
+  getEmbedding,
+  getLocalEmbedding,
 };

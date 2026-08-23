@@ -1,4 +1,6 @@
 require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
 const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const { plugin: pvp } = require('mineflayer-pvp');
@@ -37,6 +39,8 @@ const {
   resolveModel,
   buildHeaders
 } = require('./providers');
+const actionDocs = require('./llm/actionDocs');
+const vision = require('./vision/vision');
 
 function envValue(name, fallback = '') {
   const value = process.env[name];
@@ -55,6 +59,8 @@ function buildLlmConfig() {
     llmApiBase,
     llmApiKey: envValue('MODEL_KEY') || envValue('LLM_API_KEY') || envValue('OPENROUTER_API_KEY'),
     llmModel,
+    embeddingModel: envValue('LLM_EMBEDDING_MODEL') || (provider === 'ollama' ? 'nomic-embed-text' : 'text-embedding-3-small'),
+    autonomyModel: envValue('LLM_AUTONOMY_MODEL') || null,
     llmReferer: envValue('OPENROUTER_SITE_URL'),
     llmTitle: envValue('OPENROUTER_APP_NAME', 'Minecraft AI Bot'),
     aiAutonomyEnabled: envValue('AI_AUTONOMY', 'true').toLowerCase() !== 'false',
@@ -77,6 +83,8 @@ const config = {
   llmApiBase: llmConfig.llmApiBase,
   llmApiKey: llmConfig.llmApiKey,
   llmModel: llmConfig.llmModel,
+  embeddingModel: llmConfig.embeddingModel,
+  autonomyModel: llmConfig.autonomyModel,
   llmReferer: llmConfig.llmReferer,
   llmTitle: llmConfig.llmTitle,
   aiAutonomyEnabled: llmConfig.aiAutonomyEnabled,
@@ -131,6 +139,7 @@ function shouldPersistActionPlan(action) {
     'create_farm',
     'harvest',
     'plant',
+    'bonemeal',
   ]);
   return resumableActions.has(action.action);
 }
@@ -351,7 +360,31 @@ function createBot() {
     libraryData.init?.(bot);
     miningRules.init?.(bot);
     itemNameResolver.init?.(bot);
+    require('./library/blockKnowledge').init?.(bot);
     brain.init(bot, { owner: config.owner });
+
+    // ── Phase 5: hub child wiring (bot↔bot relay) ──
+    if (isHubChild && process.env.AGENT_NAME) {
+      bot._handleRelayMessage = async (from, message) => {
+        // Relayed messages bypass the owner gate but are labeled with their source
+        await handleCommand(`[bot]${from}`, String(message));
+      };
+      require('./hub/client').connectToHub(bot);
+    }
+
+    // ── Bed/spawn memory: record sleep position, walk home after death ──
+    const homebase = require('./brain/homebase');
+    bot.on('sleep', () => {
+      homebase.captureBedSpawn(bot).catch(() => {});
+    });
+    bot.on('respawn', () => {
+      // After dying, walk back to the remembered bed (unless something urgent runs)
+      setTimeout(() => {
+        if (!bot._combatState?.target && !bot._huntState?.active) {
+          homebase.returnToBed(bot).catch(() => {});
+        }
+      }, 2500);
+    });
 
     // Dynamic upgrades initialization
     (async () => {
@@ -419,6 +452,8 @@ function createBot() {
 
     // Any message from the owner resets the idle timer
     bot.lastInteractionTime = Date.now();
+    // Bump sequence so in-flight LLM generations for older input get discarded
+    incomingSeq++;
 
     if (!message.startsWith('!')) {
       const handled = await brain.chat.tryHandleChat(bot, username, message);
@@ -501,6 +536,13 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   const nextApiBase = resolveApiBase(nextProvider, payload.apiBase || payload.llmApiBase);
   const nextModel = resolveModel(nextProvider, payload.model);
 
+  // Ignore masked keys echoed back from the UI (they contain the mask separator)
+  const MASK_PATTERN = /…|\.\.\./;
+  let nextApiKey = String(payload.apiKey || '').trim();
+  if (!nextApiKey || MASK_PATTERN.test(nextApiKey)) {
+    nextApiKey = process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '';
+  }
+
   const updates = {
     MC_HOST: nextHost,
     MC_PORT: nextPort,
@@ -509,7 +551,7 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
     PROVIDER: nextProvider,
     LLM_API_BASE: nextApiBase,
     LLM_MODEL: nextModel,
-    MODEL_KEY: String(payload.apiKey || '').trim(),
+    MODEL_KEY: nextApiKey,
     PERSONA: String(payload.persona || '').trim(),
   };
 
@@ -563,52 +605,9 @@ You can see the current world state and must decide what actions to take.
 
 You respond ONLY with a JSON object. No extra text, no markdown, just valid JSON.
 
-IMPORTANT: Simple tasks like eating, crafting tools, crafting food, and gearing up are handled INSTANTLY by the bot's built-in brain. For those, just use a "chat" action to tell the player you're doing it — the brain intercepts the command before the LLM is even called. Focus on complex multi-step tasks that require planning.
+IMPORTANT: Simple tasks like eating, crafting tools/gear, crafting food, and gearing up are handled INSTANTLY by the bot's built-in brain. To craft any item, gear, tool, or block, simply issue a {"action": "craft", "item": "item_name", "count": number} action. The bot's crafting engine automatically resolves sub-dependencies (converting logs to planks/sticks, placing a crafting table on demand), so you do NOT need to issue separate log/plank/table steps. Focus on high-level goals.
 
-Available actions:
-
-=== BASIC ===
-- {"action": "chat", "message": "text to say in game"}
-- {"action": "goto", "x": number, "y": number, "z": number}
-- {"action": "attack", "target": "entity_name"}
-- {"action": "follow", "player": "username"}
-- {"action": "stop"}
-- {"action": "craft", "item": "item_name", "count": number}
-- {"action": "equip", "item": "item_name"}
-- {"action": "eat", "item": "food_item"}
-- {"action": "collect"}
-- {"action": "find_block", "block": "block_name"}
-
-=== BUILDING ===
-- {"action": "place", "block": "block_name", "x": number, "y": number, "z": number}
-- {"action": "build", "block": "block_name", "x": number, "y": number, "z": number, "width": number, "height": number, "depth": number, "type": "walls|floor|solid|shell"}
-- {"action": "fill", "block": "block_name", "x1": number, "y1": number, "z1": number, "x2": number, "y2": number, "z2": number}
-- {"action": "house_plan", "blueprint": "home|farm|animal_pen|cooking_shack|storage_hut|watch_tower|ironfarm"}
-- {"action": "build_house", "blueprint": "home|farm|animal_pen|cooking_shack|storage_hut|watch_tower|ironfarm", "x": number, "y": number, "z": number, "facing": "north|south|east|west"}
-
-=== MINING & WOOD ===
-- {"action": "mine", "block": "block_name", "count": number}
-- {"action": "strip_mine", "direction": "north|south|east|west", "length": number, "y": number}
-- {"action": "chop_tree"}
-- {"action": "gather_wood", "count": number, "replant": true|false}
-
-=== INVENTORY & CHESTS ===
-- {"action": "deposit", "item": "item_name", "count": number}
-- {"action": "deposit_all", "keep": ["item1", "item2"]}
-- {"action": "withdraw", "item": "item_name", "count": number}
-- {"action": "inventory_list"}
-- {"action": "sort_inventory"}
-
-=== FARMING & FOOD ===
-- {"action": "create_farm", "x": number, "y": number, "z": number, "width": number, "length": number, "crop": "wheat_seeds|carrot|potato|beetroot_seeds"}
-- {"action": "plant", "crop": "seed_name"}
-- {"action": "harvest", "crop": "crop_name", "replant": true|false}
-- {"action": "farm_cycle"}
-- {"action": "auto_eat"}
-- {"action": "craft_food", "item": "bread|cooked_beef|etc", "count": number}
-
-=== META ===
-- {"action": "sequence", "steps": [array of actions above]}
+AVAILABLE ACTIONS: the list of relevant action commands for this turn is provided in the [CONTEXT] system message right before your conversation. Use ONLY actions from that list. If an action you need is missing from the list, choose the closest alternative or explain via chat.
 
 GUIDELINES:
 - For multi-step tasks, use "sequence" to chain actions.
@@ -619,9 +618,11 @@ GUIDELINES:
 - The bot auto-eats when hungry, auto-crafts weapons before combat, and auto-equips armor.
 - If the task is impossible or you need clarification, use "chat" to explain why.
 - Keep every "chat" message short: one compact sentence, under 80 characters.
-- When building structures, use "build" with type "walls" for custom sizes, or "build_house" for built-in JSON blueprints like home, farm, animal pen, cooking shack, storage hut, watch tower, and ironfarm.
-- For farming, use "create_farm" to set up new farms, "harvest" with replant for ongoing harvesting.
-- Use "house_plan" when you want to report the blueprint and materials before building.
+- When building structures, use "build" with type "walls" for custom sizes, or "build_house" for built-in blueprints like home, farm, animal pen, cooking shack, storage hut, watch tower, and ironfarm.
+- For farming: crops mature in ~24-31 min on hydrated farmland (beetroot ~10 min); water hydrates farmland within 4 blocks. Use "bonemeal" if bone meal is available to speed up growth.
+- Ore tiers: wooden pickaxe -> coal, nether quartz | stone -> copper, iron, lapis | iron -> gold, diamond, redstone, emerald | diamond -> obsidian, ancient debris. Deepslate variants are harder but same tiers. Iron/gold ores drop raw metal (smelt it). Diamonds peak at Y -59 (lava danger).
+- Query "block_info"/"tool_for"/"blocks_nearby" whenever unsure about a block before mining or building.
+- Cooked cow/pig meat is best food (8 hunger); hunt and cook when hungry and no crops are ready.
 
 === MEMORY MANAGEMENT ===
 You can manage your persistent long-term memory by adding the "manage_memories" array at the root of your JSON response.
@@ -711,7 +712,11 @@ const responseSchema = {
           "place", "build", "fill", "house_plan", "build_house",
           "mine", "strip_mine", "chop_tree", "gather_wood",
           "deposit", "deposit_all", "withdraw", "inventory_list", "sort_inventory",
-          "create_farm", "plant", "harvest", "farm_cycle", "auto_eat", "craft_food",
+          "create_farm", "plant", "harvest", "farm_cycle", "bonemeal", "farm_status",
+          "hunt", "hunt_status", "breed",
+          "fish", "fish_status",
+          "block_info", "blocks_nearby", "tool_for",
+          "auto_eat", "craft_food",
           "sequence", "find_block"
         ]
       },
@@ -741,6 +746,8 @@ const responseSchema = {
       length: { type: "number" },
       replant: { type: "boolean" },
       crop: { type: "string" },
+      mob: { type: "string", enum: ["cow", "pig", "sheep", "chicken", "rabbit", "mooshroom"] },
+      cook: { type: "boolean" },
       keep: { type: "array", items: { type: "string" } },
       steps: {
         type: "array",
@@ -754,7 +761,11 @@ const responseSchema = {
                 "place", "build", "fill", "house_plan", "build_house",
                 "mine", "strip_mine", "chop_tree", "gather_wood",
                 "deposit", "deposit_all", "withdraw", "inventory_list", "sort_inventory",
-                "create_farm", "plant", "harvest", "farm_cycle", "auto_eat", "craft_food",
+                "create_farm", "plant", "harvest", "farm_cycle", "bonemeal", "farm_status",
+                "hunt", "hunt_status", "breed",
+                "fish", "fish_status",
+                "block_info", "blocks_nearby", "tool_for",
+                "auto_eat", "craft_food",
                 "find_block"
               ]
             },
@@ -783,7 +794,9 @@ const responseSchema = {
             direction: { type: "string", enum: ["north", "south", "east", "west"] },
             length: { type: "number" },
             replant: { type: "boolean" },
-            crop: { type: "string" }
+            crop: { type: "string" },
+            mob: { type: "string", enum: ["cow", "pig", "sheep", "chicken", "rabbit", "mooshroom"] },
+            cook: { type: "boolean" }
           },
           required: ["action"],
           additionalProperties: false
@@ -799,23 +812,279 @@ const responseSchema = {
   }
 };
 
+// ─── History Compaction (summarize instead of drop) ──────────────────────────
+
+const MAX_HISTORY_ENTRIES = 20;
+const HISTORY_KEEP_AFTER_SUMMARY = 14;
+const MAX_MEMORY_SUMMARY_CHARS = 1200;
+global.memorySummary = '';
+global.historiesDir = path.join(__dirname, '..', 'memory_db', 'histories');
+
+function archiveHistoryChunk(chunk) {
+  try {
+    if (!fs.existsSync(global.historiesDir)) fs.mkdirSync(global.historiesDir, { recursive: true });
+    const file = path.join(global.historiesDir, `${new Date().toISOString().slice(0, 10)}.jsonl`);
+    fs.appendFileSync(file, JSON.stringify({ archivedAt: Date.now(), turns: chunk }) + '\n', 'utf8');
+  } catch (err) {
+    console.warn('[History] Failed to archive chunk:', err.message);
+  }
+}
+
+async function summarizeHistoryChunk(chunk) {
+  const transcript = chunk
+    .map(m => `${m.role}: ${String(m.content).replace(/\s+/g, ' ').slice(0, 200)}`)
+    .join('\n')
+    .slice(0, 4000);
+
+  const fallbackSummary = () => chunk
+    .map(m => `${m.role}: ${String(m.content).replace(/\s+/g, ' ').slice(0, 120)}`)
+    .join(' | ')
+    .slice(-MAX_MEMORY_SUMMARY_CHARS);
+
+  try {
+    const headers = buildHeaders({
+      provider: config.provider,
+      apiKey: config.llmApiKey,
+      referer: config.llmReferer,
+      title: config.llmTitle
+    });
+    const response = await fetch(`${config.llmApiBase}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: config.llmModel,
+        max_tokens: 200,
+        temperature: 0.1,
+        messages: [
+          { role: 'system', content: 'Compress this Minecraft bot conversation excerpt into terse memory notes (player requests, outcomes, agreements, coordinates, names). Maximum 80 words. No preamble.' },
+          { role: 'user', content: transcript }
+        ]
+      })
+    });
+    if (!response.ok) return fallbackSummary();
+    const data = await response.json();
+    const text = data?.choices?.[0]?.message?.content?.trim();
+    return text || fallbackSummary();
+  } catch (err) {
+    console.warn('[History] Summarization failed, using extractive fallback:', err.message);
+    return fallbackSummary();
+  }
+}
+
+/**
+ * When conversation history exceeds the cap, summarize the oldest overflow into
+ * a rolling summary string injected each turn, and archive raw turns to disk.
+ */
+async function compactConversationHistory() {
+  if (global.conversationHistory.length <= MAX_HISTORY_ENTRIES) return;
+  const overflow = global.conversationHistory.length - HISTORY_KEEP_AFTER_SUMMARY;
+  const chunk = global.conversationHistory.slice(0, overflow);
+  console.log(`[History] Summarizing ${chunk.length} old turns instead of dropping them.`);
+  archiveHistoryChunk(chunk);
+  const summary = await summarizeHistoryChunk(chunk);
+  if (summary) {
+    global.memorySummary = global.memorySummary
+      ? `${global.memorySummary}\n${summary}`
+      : summary;
+    if (global.memorySummary.length > MAX_MEMORY_SUMMARY_CHARS) {
+      global.memorySummary = global.memorySummary.slice(-MAX_MEMORY_SUMMARY_CHARS);
+    }
+  }
+  global.conversationHistory = global.conversationHistory.slice(overflow);
+}
+
+// ─── LLM Plumbing ─────────────────────────────────────────────────────────────
+
+let incomingSeq = 0; // bumped on every incoming owner message (stale-generation guard)
+
+// Session-wide token/cost accounting (Phase 7)
+global.llmUsage = {
+  startedAt: Date.now(),
+  calls: 0,
+  promptTokens: 0,
+  completionTokens: 0,
+  totalTokens: 0,
+  bySlot: {}, // chat | autonomy | summary | coding | vision
+};
+
+const PROMPTS_LOG_DIR = path.join(__dirname, '..', 'logs', 'prompts');
+
+function recordUsage(slot, data) {
+  const usage = data?.usage || {};
+  const prompt = parseInt(usage.prompt_tokens, 10) || 0;
+  const completion = parseInt(usage.completion_tokens, 10) || 0;
+  if (!prompt && !completion) return;
+  const u = global.llmUsage;
+  u.calls += 1;
+  u.promptTokens += prompt;
+  u.completionTokens += completion;
+  u.totalTokens += prompt + completion;
+  const slotStats = u.bySlot[slot] || (u.bySlot[slot] = { calls: 0, promptTokens: 0, completionTokens: 0 });
+  slotStats.calls += 1;
+  slotStats.promptTokens += prompt;
+  slotStats.completionTokens += completion;
+}
+
+function logPromptPair(slot, requestBody, responseData) {
+  if (envValue('LOG_ALL_PROMPTS').toLowerCase() !== 'true') return;
+  try {
+    if (!fs.existsSync(PROMPTS_LOG_DIR)) fs.mkdirSync(PROMPTS_LOG_DIR, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const file = path.join(PROMPTS_LOG_DIR, `${slot}_${stamp}.json`);
+    fs.writeFileSync(file, JSON.stringify({ request: requestBody, response: responseData }, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[PromptLog] Failed to write prompt pair:', err.message);
+  }
+}
+
+// ─── Vision (Phase 6) ─────────────────────────────────────────────────────────
+
+/**
+ * Analyze a JPEG screenshot (or textual scene) with a vision-capable model.
+ */
+async function askVision(question, jpegBase64) {
+  const model = envValue('VISION_MODEL') || config.llmModel;
+  const content = [{ type: 'text', text: question }];
+  if (jpegBase64) {
+    content.push({
+      type: 'image_url',
+      image_url: { url: `data:image/jpeg;base64,${jpegBase64}` },
+    });
+  }
+  return callChatCompletion({
+    messages: [
+      { role: 'system', content: 'You are describing what a Minecraft bot sees from its first-person view. Answer in at most 3 short sentences.' },
+      { role: 'user', content }
+    ],
+    model,
+    maxTokens: 200,
+    temperature: 0.3,
+    slot: 'vision'
+  }).then(d => d?.choices?.[0]?.message?.content?.trim() || '');
+}
+
+/**
+ * `!look` handler: pixel capture when available, else rich textual scene.
+ * The observation is stored in conversation history for follow-up questions.
+ */
+async function handleLook(targetName = null) {
+  try {
+    let sceneText = '';
+    if (vision.isHeadlessRenderAvailable() && envValue('VISION_MODEL')) {
+      bot.chat('Looking around...');
+      const shot = await vision.captureScreenshot(bot);
+      const question = targetName
+        ? `Describe what you see. Pay special attention to anything matching "${targetName}".`
+        : 'Describe what you see.';
+      const analysis = await askVision(question, shot.base64);
+      sceneText = `[Visual observation] ${analysis}`;
+    } else {
+      if (!envValue('VISION_MODEL')) {
+        console.log('[Vision] VISION_MODEL not set — using textual scene description.');
+      } else {
+        console.log('[Vision] Headless render unavailable on this machine (native canvas/gl build tools needed) — using textual scene.');
+      }
+      const scene = vision.describeScene(bot, targetName);
+      const summary = await callChatCompletion({
+        messages: [
+          { role: 'system', content: 'You are the Minecraft bot describing your surroundings to your owner in ONE short sentence (max 25 words).' },
+          { role: 'user', content: `Sensor data of my surroundings:\n${scene}` }
+        ],
+        maxTokens: 80,
+        temperature: 0.3,
+        slot: 'vision'
+      }).then(d => d?.choices?.[0]?.message?.content?.trim() || '');
+      bot.chat(summary || 'Nothing noteworthy nearby.');
+      sceneText = `[Scene observation] ${scene}`;
+    }
+
+    global.conversationHistory.push({ role: 'user', content: `${sceneText}\n(Player asked: ${targetName ? `what do you see around ${targetName}?` : 'what do you see?'})` });
+    if (global.conversationHistory.length > 24) {
+      global.conversationHistory = global.conversationHistory.slice(-20);
+    }
+  } catch (err) {
+    console.error('[Vision] Look failed:', err.message);
+    bot.chat("I couldn't get a clear view just now.");
+  }
+}
+
+const STRUCTURED_OUTPUT_UNSUPPORTED = /response_format|json_schema|json_mode|unsupported|unknown argument|invalid type/i;
+
+/**
+ * Calls /chat/completions. Sends strict json_schema response_format first and
+ * transparently retries WITHOUT it when a provider rejects structured output
+ * (older Ollama / LM Studio / custom endpoints).
+ */
+async function callChatCompletion({ messages, model, maxTokens, temperature, schema, slot = 'chat' }) {
+  const headers = buildHeaders({
+    provider: config.provider,
+    apiKey: config.llmApiKey,
+    referer: config.llmReferer,
+    title: config.llmTitle
+  });
+
+  const body = {
+    model: model || config.llmModel,
+    max_tokens: maxTokens,
+    temperature,
+    messages
+  };
+  if (schema) {
+    body.response_format = { type: 'json_schema', json_schema: schema };
+  }
+
+  let response = await fetch(`${config.llmApiBase}/chat/completions`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  });
+
+  if (!response.ok && schema) {
+    const errorText = await response.text();
+    if (STRUCTURED_OUTPUT_UNSUPPORTED.test(errorText)) {
+      console.warn('[LLM] Provider rejected json_schema response_format — retrying without structured output.');
+      delete body.response_format;
+      response = await fetch(`${config.llmApiBase}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body)
+      });
+      if (!response.ok) {
+        const retryError = await response.text();
+        throw new Error(`LLM request failed (${response.status}): ${retryError}`);
+      }
+    } else {
+      throw new Error(`LLM request failed (${response.status}): ${errorText}`);
+    }
+  }
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`LLM request failed (${response.status}): ${errorText}`);
+  }
+
+  const data = await response.json();
+  recordUsage(slot, data);
+  logPromptPair(slot, body, data);
+  console.log(`[LLM Usage] slot=${slot} total=${global.llmUsage.totalTokens} tokens across ${global.llmUsage.calls} calls`);
+  return data;
+}
+
 async function askAI(username, userMessage) {
   const KEY_OPTIONAL_PROVIDERS = ['ollama', 'lmstudio', 'localai', 'vllm', 'custom'];
   if (!config.llmApiKey && !KEY_OPTIONAL_PROVIDERS.includes(config.provider.toLowerCase())) {
     throw new Error('Missing MODEL_KEY (or legacy LLM_API_KEY / OPENROUTER_API_KEY)');
   }
 
+  await compactConversationHistory();
+
   const statusUpdate = bot._hudTracker ? bot._hudTracker.generateDiff(bot) : getWorldState(bot);
+  const seqAtStart = incomingSeq;
 
   global.conversationHistory.push({
     role: 'user',
     content: `Player ${username} says: "${userMessage}"\n\n${statusUpdate}`,
   });
-
-  // Keep history to last 10 exchanges to avoid token bloat
-  if (global.conversationHistory.length > 20) {
-    global.conversationHistory = global.conversationHistory.slice(-20);
-  }
 
   // Retrieve memories with category sensitivity
   const isLocationQuery = /where|location|coords|coordinate|base|home|shelter|house|find|waypoint/i.test(userMessage);
@@ -842,77 +1111,65 @@ async function askAI(username, userMessage) {
     }
   }
 
-  let raw = '';
+  // Retrieval over capability docs: only carry relevant action docs this turn.
+  const relevantActionCount = process.env.RELEVANT_ACTIONS_COUNT === '-1'
+    ? -1
+    : (parseInt(process.env.RELEVANT_ACTIONS_COUNT, 10) || 10);
+  const relevantActionDocs = relevantActionCount === -1
+    ? actionDocs.getFullCatalog()
+    : actionDocs.buildRelevantActionDocs(userMessage, relevantActionCount);
 
-  for (let attempt = 0; attempt <= MAX_AI_EMPTY_RETRIES; attempt++) {
-    const headers = buildHeaders({
-      provider: config.provider,
-      apiKey: config.llmApiKey,
-      referer: config.llmReferer,
-      title: config.llmTitle
-    });
-
-    // Assemble messages array optimizing for prefix caching (static system prompt + historical conversation prefix)
+  function assembleMessages() {
     const messages = [
-      { 
-        role: 'system', 
+      {
+        role: 'system',
         content: SYSTEM_PROMPT,
-        // Enable Claude prompt caching if using Anthropic Claude models on OpenRouter
-        ...(config.llmModel.includes('anthropic') || config.llmModel.includes('claude') 
-          ? { cache_control: { type: 'ephemeral' } } 
+        ...(config.llmModel.includes('anthropic') || config.llmModel.includes('claude')
+          ? { cache_control: { type: 'ephemeral' } }
           : {})
       }
     ];
 
-    if (global.conversationHistory.length > 0) {
-      // Add all previous messages except the very last one we just added (the new query)
-      const previousHistory = global.conversationHistory.slice(0, -1);
-      messages.push(...previousHistory);
-      
-      // Inject the turn-specific dynamic context (memories)
+    if (global.memorySummary) {
       messages.push({
         role: 'system',
-        content: `[CONTEXT] Relevant memories retrieved:\n${memoriesText}`
+        content: `[CONVERSATION MEMORY SO FAR]\n${global.memorySummary}`
       });
-      
-      // Add the current user query (which is also dynamic)
+    }
+
+    const dynamicContext = {
+      role: 'system',
+      content: `[CONTEXT] Relevant memories retrieved:\n${memoriesText}\n\n### RELEVANT ACTIONS FOR THIS TURN ###\n${relevantActionDocs}`
+    };
+
+    if (global.conversationHistory.length > 0) {
+      messages.push(...global.conversationHistory.slice(0, -1));
+      messages.push(dynamicContext);
       messages.push(global.conversationHistory[global.conversationHistory.length - 1]);
     } else {
-      if (relevantMemories.length > 0) {
-        messages.push({
-          role: 'system',
-          content: `[CONTEXT] Relevant memories retrieved:\n${memoriesText}`
-        });
-      }
+      messages.push(dynamicContext);
       messages.push(...global.conversationHistory);
     }
+    return messages;
+  }
 
-    const response = await fetch(`${config.llmApiBase}/chat/completions`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: config.llmModel,
-        max_tokens: 512, // Optimized down from 1024 (sufficient for any valid JSON action schema)
-        temperature: 0.2,
-        messages,
-        response_format: {
-          type: "json_schema",
-          json_schema: responseSchema
-        }
-      }),
+  async function generateOnce() {
+    const data = await callChatCompletion({
+      messages: assembleMessages(),
+      maxTokens: 512,
+      temperature: 0.2,
+      schema: responseSchema,
+      slot: 'chat'
     });
+    return data?.choices?.[0]?.message?.content?.trim() || '';
+  }
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`LLM request failed (${response.status}): ${errorText}`);
-    }
+  let raw = '';
 
-    const data = await response.json();
-    raw = data?.choices?.[0]?.message?.content?.trim() || '';
+  for (let attempt = 0; attempt <= MAX_AI_EMPTY_RETRIES; attempt++) {
+    raw = await generateOnce();
 
-    if (raw) {
-      break;
-    }
+    if (raw) break;
 
     if (attempt < MAX_AI_EMPTY_RETRIES) {
       console.warn(`AI returned empty response (attempt ${attempt + 1}/${MAX_AI_EMPTY_RETRIES + 1}), retrying...`);
@@ -920,8 +1177,53 @@ async function askAI(username, userMessage) {
     }
   }
 
+  // Stale-generation guard: a newer player message arrived while we were generating.
+  if (incomingSeq !== seqAtStart) {
+    console.log('[LLM] Discarding outdated response — newer input arrived during generation.');
+    global.conversationHistory.pop(); // remove the orphaned query
+    throw new Error('stale_generation');
+  }
+
   if (!raw) {
     throw new Error(`LLM returned an empty response after ${MAX_AI_EMPTY_RETRIES + 1} attempts`);
+  }
+
+  // ── Grammar validation + one self-repair round trip ──
+  let parsedPreview = null;
+  try {
+    parsedPreview = JSON.parse(raw);
+  } catch {
+    try {
+      parsedPreview = extractJson(raw);
+    } catch {}
+  }
+
+  if (parsedPreview) {
+    const validation = actionDocs.validatePlan(parsedPreview, bot);
+    if (!validation.ok) {
+      console.log('[Grammar] Plan issues:', validation.issues.join('; '));
+      const needsRepair = validation.issues.some(i =>
+        i.includes('did you mean') || i.includes('unknown action') || i.includes('unrecognized'));
+      if (needsRepair) {
+        global.conversationHistory.push({ role: 'assistant', content: raw });
+        global.conversationHistory.push({
+          role: 'user',
+          content: `[System Correction] Your previous response had problems: ${validation.issues.join('; ')}. Respond again with ONE corrected JSON action object using only documented actions.`
+        });
+        try {
+          const repairedRaw = await generateOnce();
+          if (repairedRaw) {
+            console.log('[Grammar] Repaired plan accepted.');
+            raw = repairedRaw;
+          }
+        } catch (err) {
+          console.warn('[Grammar] Repair attempt failed:', err.message);
+        } finally {
+          global.conversationHistory.pop();
+          global.conversationHistory.pop();
+        }
+      }
+    }
   }
 
   global.conversationHistory.push({
@@ -1053,37 +1355,18 @@ async function askAutonomousAI(context = {}) {
     global.autonomyHistory = global.autonomyHistory.slice(-8);
   }
 
-  const headers = buildHeaders({
-    provider: config.provider,
-    apiKey: config.llmApiKey,
-    referer: config.llmReferer,
-    title: config.llmTitle
+  const data = await callChatCompletion({
+    messages: [
+      { role: 'system', content: AUTONOMY_PROMPT },
+      ...global.autonomyHistory,
+    ],
+    model: config.autonomyModel || config.llmModel,
+    maxTokens: 512,
+    temperature: 0.15,
+    schema: autonomyResponseSchema,
+    slot: 'autonomy'
   });
 
-  const response = await fetch(`${config.llmApiBase}/chat/completions`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: config.llmModel,
-      max_tokens: 512,
-      temperature: 0.15,
-      messages: [
-        { role: 'system', content: AUTONOMY_PROMPT },
-        ...global.autonomyHistory,
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: autonomyResponseSchema
-      }
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Autonomy LLM request failed (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
   const raw = data?.choices?.[0]?.message?.content?.trim() || '';
   if (!raw) throw new Error('Autonomy LLM returned empty plan');
   global.autonomyHistory.push({ role: 'assistant', content: raw });
@@ -1272,6 +1555,10 @@ async function handleCommand(username, command) {
   if (command === 'commands') {
     bot.chat('⚡ Instant (brain): eat, craft <item>, make planks, make sticks, gear up');
     bot.chat('⚡ Instant (brain): food report, craft report, attack, defend');
+    bot.chat('⚡ Instant (brain): farm, farm status, harvest [crop], plant [seeds], bonemeal, create farm');
+    bot.chat('⚡ Instant (brain): hunt [animal] [count], breed [animal], fish, hunt status');
+    bot.chat('⚡ Instant (brain): go home / set home / where is my bed');
+    bot.chat('⚡ Instant (brain): block info <name>, tool for <name>');
     bot.chat('🔨 Build: place, build, fill, house, wall, clear');
     bot.chat('⛏️ Gather: mine, strip_mine, chop_tree, gather_wood');
     bot.chat('📦 Items: deposit, withdraw, deposit_all, inventory_list');
@@ -1282,6 +1569,66 @@ async function handleCommand(username, command) {
 
   if (isThinking) {
     bot.chat("I'm still thinking about the last command, please wait...");
+    return;
+  }
+
+  // ── Vision commands (Phase 6) ──
+  const lookMatch = command.match(/^look(?:\s+around)?$/i) || command.match(/^what (?:do|can) you see.*$/i);
+  const lookAtMatch = command.match(/^look\s+at\s+(.+)$/i);
+  if (lookMatch || lookAtMatch) {
+    bot._currentTask = 'look';
+    await handleLook(lookAtMatch ? lookAtMatch[1].trim() : null);
+    if (bot._currentTask === 'look') bot._currentTask = null;
+    return;
+  }
+
+  // ── Model-written code (Phase 4, gated by ALLOW_INSECURE_CODING) ──
+  const codeMatch = command.match(/^(?:!)?(?:code|newAction)\s+([\s\S]+)$/i);
+  if (codeMatch) {
+    if (envValue('ALLOW_INSECURE_CODING').toLowerCase() !== 'true') {
+      bot.chat('Writing my own code is disabled. Enable ALLOW_INSECURE_CODING=true first.');
+      return;
+    }
+    if (!executeAction) {
+      bot.chat('Not ready yet.');
+      return;
+    }
+
+    const goal = codeMatch[1].trim();
+    isThinking = true;
+    bot.isThinking = true;
+    bot._currentTask = `code:${goal.slice(0, 40)}`;
+
+    try {
+      bot.chat(`Writing code to: ${goal.slice(0, 60)}...`);
+      const newAction = require('./llm/newAction');
+      const result = await newAction.runCodedTask(bot, goal, async ({ messages, maxTokens, temperature }) => {
+        const data = await callChatCompletion({ messages, model: config.llmModel, maxTokens, temperature, slot: 'coding' });
+        return data?.choices?.[0]?.message?.content || '';
+      });
+
+      global.conversationHistory.push({
+        role: 'user',
+        content: `[I wrote and ran custom JavaScript for "${goal}". Result: ${result.success ? 'success' : `failure (${result.error})`} after ${result.attempts} attempt(s).]`,
+      });
+      if (global.conversationHistory.length > 24) {
+        global.conversationHistory = global.conversationHistory.slice(-20);
+      }
+
+      if (result.success) {
+        bot.chat(result.logs.length ? `Done! ${result.logs[result.logs.length - 1].slice(0, 60)}` : 'Done!');
+      } else {
+        bot.chat(`I couldn't get my code working (${result.error}).`);
+      }
+    } catch (err) {
+      console.error('[Code] Unexpected error:', err);
+      bot.chat('Something went wrong while coding.');
+    } finally {
+      isThinking = false;
+      bot.isThinking = false;
+      if (bot._currentTask && bot._currentTask.startsWith('code:')) bot._currentTask = null;
+      bot.lastInteractionTime = Date.now();
+    }
     return;
   }
 
@@ -1389,7 +1736,11 @@ async function handleCommand(username, command) {
 
   } catch (err) {
     console.error('AI error:', err);
-    if (String(err.message || '').includes('empty response')) {
+    const errMsg = String(err.message || '');
+    if (errMsg === 'stale_generation') {
+      // A newer player message superseded this one — the new command is
+      // already being processed, so stay silent here.
+    } else if (errMsg.includes('empty response')) {
       bot.chat("My AI brain returned an empty plan. Please try the command again, or use a simpler command.");
     } else {
       bot.chat('Something went wrong with my brain. Try again!');
@@ -1404,15 +1755,79 @@ async function handleCommand(username, command) {
 
 // ─── Start ────────────────────────────────────────────────────────────────────
 
+/**
+ * Phase 7: apply a named profile preset (profiles/<name>.json) by merging its
+ * persona + env overrides into .env and the live config.
+ */
+async function applyProfileFromDashboard(payload = {}, helpers = {}) {
+  const name = String(payload.name || '').trim().replace(/[^a-z0-9_-]/gi, '');
+  if (!name) return { saved: false, message: 'Profile name is required.' };
+
+  const profilePath = path.join(__dirname, '..', 'profiles', `${name}.json`);
+  if (!fs.existsSync(profilePath)) {
+    return { saved: false, message: `Profile "${name}" not found.` };
+  }
+
+  let profile;
+  try {
+    profile = JSON.parse(fs.readFileSync(profilePath, 'utf8'));
+  } catch (err) {
+    return { saved: false, message: `Profile "${name}" is invalid JSON: ${err.message}` };
+  }
+
+  const updates = {
+    PERSONA: String(profile.persona || '').trim(),
+    ...(profile.env || {}),
+  };
+  // Never let a profile touch identity/connection keys
+  delete updates.MC_HOST;
+  delete updates.MC_PORT;
+  delete updates.MC_USERNAME;
+  delete updates.OWNER_USERNAME;
+  delete updates.MODEL_KEY;
+
+  if (typeof helpers.updateEnvFile === 'function') {
+    helpers.updateEnvFile(updates);
+  }
+  Object.entries(updates).forEach(([key, value]) => {
+    process.env[key] = String(value);
+  });
+
+  refreshDashboardStatus({
+    provider: process.env.PROVIDER,
+    model: process.env.LLM_MODEL,
+    persona: updates.PERSONA || 'No custom persona set.',
+  });
+
+  return {
+    saved: true,
+    message: `Applied profile "${profile.name || name}". ${profile.description || ''} Restart the bot connection to fully apply.`,
+  };
+}
+
 registerDashboardControls({
   startBot: startBotFromDashboard,
-  saveSettings: saveSettingsFromDashboard
+  saveSettings: saveSettingsFromDashboard,
+  applyProfile: applyProfileFromDashboard
 });
 
-startDashboardServer(3000);
+// Phase 5: spawned agents (JOIN_HUB=true) connect back to the parent hub and
+// must NOT start their own dashboard server (port collision).
+const isHubChild = envValue('JOIN_HUB').toLowerCase() === 'true';
+
+if (!isHubChild) {
+  startDashboardServer(parseInt(envValue('DASHBOARD_PORT', '3000'), 10) || 3000);
+}
+
 refreshDashboardStatus({
   username: config.username,
-  currentTask: 'Waiting for you to start the bot.',
+  currentTask: isHubChild ? 'Spawning as hub agent...' : 'Waiting for you to start the bot.',
   botConnectionState: 'idle',
-  canStartBot: true
+  canStartBot: !isHubChild
 });
+
+// Headless/eval mode: connect immediately without waiting for the dashboard
+if (envValue('MC_AUTO_START').toLowerCase() === 'true') {
+  console.log('[AutoStart] MC_AUTO_START=true — connecting to the server automatically.');
+  startBotFromDashboard();
+}

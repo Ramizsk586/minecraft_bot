@@ -14,9 +14,38 @@ function findNearbyCookingBlock(bot) {
   return null;
 }
 
-function pickFuel(bot) {
-  const fuelNames = ['coal', 'charcoal', 'coal_block', 'oak_planks', 'stick'];
-  return bot.inventory.items().find(item => fuelNames.includes(item.name)) || null;
+// Fuel ranking by items smelted per unit (minecraft.wiki). pickFuel chooses the
+// smallest unit that covers the job (avoids wasting lava buckets on 1 item),
+// falling back to the biggest available.
+const FUEL_DB = [
+  { name: 'lava_bucket', smelts: 100 },
+  { name: 'coal_block', smelts: 80 },
+  { name: 'blaze_rod', smelts: 12 },
+  { name: 'dried_kelp_block', smelts: 12 },
+  { name: 'coal', smelts: 8 },
+  { name: 'charcoal', smelts: 8 },
+  { name: 'oak_planks', smelts: 1.5 },
+  { name: 'spruce_planks', smelts: 1.5 },
+  { name: 'birch_planks', smelts: 1.5 },
+  { name: 'stick', smelts: 0.5 },
+];
+
+function pickFuel(bot, neededItems = 8) {
+  const candidates = [];
+  for (const item of bot.inventory.items()) {
+    const db = FUEL_DB.find(f => f.name === item.name);
+    if (db && item.count > 0) candidates.push({ item, db });
+  }
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    const aCovers = a.db.smelts >= neededItems;
+    const bCovers = b.db.smelts >= neededItems;
+    if (aCovers !== bCovers) return aCovers ? -1 : 1;   // covering fuels first
+    if (aCovers) return a.db.smelts - b.db.smelts;      // smallest covering unit
+    return b.db.smelts - a.db.smelts;                   // else biggest available
+  });
+  return candidates[0].item;
 }
 
 async function ensureFurnacePlaced(bot) {
@@ -39,6 +68,30 @@ async function ensureFurnacePlaced(bot) {
 
   if (!furnaceItem) return null;
 
+  // Prefer a SMOKER for food: same fuel, 2x speed. Needs a spare furnace +
+  // 4 logs + a nearby crafting table; silently falls back to the plain furnace.
+  let cookingItem = furnaceItem;
+  try {
+    const smokerId = bot.registry.itemsByName['smoker']?.id;
+    const tableId = bot.registry.blocksByName['crafting_table']?.id;
+    const hasSmokerAlready = bot.inventory.items().some(i => i.name === 'smoker');
+    if (smokerId != null && tableId != null && !hasSmokerAlready) {
+      const { goals } = require('mineflayer-pathfinder');
+      const table = bot.findBlock({ matching: tableId, maxDistance: 8 });
+      const craftBrain = require('../brain/craft');
+      if (table && craftBrain.countAnyOf(bot, craftBrain.LOG_TYPES) >= 4) {
+        try { await bot.pathfinder.goto(new goals.GoalNear(table.position.x, table.position.y, table.position.z, 3)); } catch {}
+        const tableBlock = bot.blockAt(table.position);
+        const recipes = tableBlock ? bot.recipesFor(smokerId, null, 1, tableBlock) : [];
+        if (recipes.length > 0) {
+          await bot.craft(recipes[0], 1, tableBlock);
+          const smokerItem = bot.inventory.items().find(i => i.name === 'smoker');
+          if (smokerItem) cookingItem = smokerItem;
+        }
+      }
+    }
+  } catch (_) { /* fall back to plain furnace */ }
+
   const pos = bot.entity.position.floored();
   const targetPos = pos.offset(1, 0, 0);
   const targetBlock = bot.blockAt(targetPos);
@@ -58,7 +111,7 @@ async function ensureFurnacePlaced(bot) {
 
     const placeOn = bot.blockAt(targetPos.offset(0, -1, 0));
     if (placeOn && placeOn.name !== 'air') {
-      await bot.equip(furnaceItem, 'hand');
+      await bot.equip(cookingItem, 'hand');
       await bot.placeBlock(placeOn, new Vec3(0, 1, 0));
       await sleep(400);
       const placed = bot.blockAt(targetPos);
@@ -78,7 +131,7 @@ async function collectTemporaryFurnace(bot) {
 
   const furnacePos = bot._temporaryCookingFurnace;
   const furnaceBlock = bot.blockAt(furnacePos);
-  if (!furnaceBlock || furnaceBlock.name !== 'furnace') {
+  if (!furnaceBlock || !['furnace', 'smoker'].includes(furnaceBlock.name)) {
     bot._temporaryCookingFurnace = null;
     return false;
   }
@@ -106,8 +159,8 @@ async function collectTemporaryFurnace(bot) {
   return true;
 }
 
-async function ensureFuel(bot) {
-  let fuel = pickFuel(bot);
+async function ensureFuel(bot, neededItems = 8) {
+  let fuel = pickFuel(bot, neededItems);
   if (fuel) return fuel;
 
   // No fuel available. Let's try to craft planks from logs!
@@ -117,7 +170,7 @@ async function ensureFuel(bot) {
     bot.chat('🔧 No furnace fuel. Crafting planks from logs...');
     const result = await craftBrain.craft(bot, 'planks', 1, { silent: true });
     if (result && result.success) {
-      fuel = pickFuel(bot);
+      fuel = pickFuel(bot, neededItems);
     }
   }
   return fuel;
@@ -129,7 +182,7 @@ async function smeltItem(bot, inputName, count = 1) {
     return { success: false, reason: 'missing input' };
   }
 
-  const fuel = await ensureFuel(bot);
+  const fuel = await ensureFuel(bot, count);
   if (!fuel) {
     return { success: false, reason: 'missing fuel' };
   }
@@ -143,7 +196,12 @@ async function smeltItem(bot, inputName, count = 1) {
     const furnace = await bot.openFurnace(station);
     const amountToSmelt = Math.min(input.count, count);
     await furnace.putInput(input.type, input.metadata, amountToSmelt);
-    await furnace.putFuel(fuel.type, fuel.metadata, Math.max(1, Math.ceil(amountToSmelt / 8)));
+
+    // Fuel units for the chosen fuel type (coal=8, blaze rod=12, lava bucket=100...)
+    const fuelDbEntry = FUEL_DB.find(f => f.name === fuel.name);
+    const smeltsPerUnit = fuelDbEntry ? fuelDbEntry.smelts : 8;
+    const fuelUnits = Math.max(1, Math.ceil(amountToSmelt / smeltsPerUnit));
+    await furnace.putFuel(fuel.type, fuel.metadata, Math.min(fuel.count, fuelUnits));
     
     // Wait for smelting to complete
     const startTime = Date.now();

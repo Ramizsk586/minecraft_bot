@@ -1,7 +1,8 @@
 const { goals } = require('mineflayer-pathfinder');
+const caveFinder = require('./caveFinder');
 
 /**
- * Navigate the bot near a block position.
+ * Navigate the bot safely near a block position, avoiding ravines, deep holes, and cliff hazards.
  * @param {import('mineflayer').Bot} bot - The bot instance
  * @param {import('vec3').Vec3} position - The destination coordinate
  * @param {number} range - Range distance tolerance
@@ -9,13 +10,17 @@ const { goals } = require('mineflayer-pathfinder');
  */
 async function navigateToPosition(bot, position, range = 2) {
   if (!position) return false;
-  const goal = new goals.GoalNear(position.x, position.y, position.z, range);
   try {
-    await bot.pathfinder.goto(goal);
-    return true;
+    return await caveFinder.navigateSafelyAroundRavines(bot, position, range);
   } catch (err) {
     console.log(`[SearchNavigation] Navigation failed: ${err.message}`);
-    return false;
+    const goal = new goals.GoalNear(position.x, position.y, position.z, range);
+    try {
+      await bot.pathfinder.goto(goal);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
 

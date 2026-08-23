@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "description": "Declarative spec for every dashboard-editable setting. Drives server-side validation and can drive UI forms.",
+  "settings": [
+    { "key": "MC_HOST", "group": "Minecraft", "type": "string", "default": "localhost", "label": "Server host", "description": "Hostname or IP of the Minecraft server." },
+    { "key": "MC_PORT", "group": "Minecraft", "type": "number", "default": 25565, "min": 1, "max": 65535, "label": "Server port", "description": "Port of the Minecraft server." },
+    { "key": "MC_USERNAME", "group": "Minecraft", "type": "string", "default": "AIBot", "pattern": "^[A-Za-z0-9_]{3,16}$", "label": "Bot username", "description": "Username the bot joins with (3-16 chars)." },
+    { "key": "MC_VERSION", "group": "Minecraft", "type": "string", "default": "auto", "label": "Version", "description": "'auto' or an exact version string like 1.20.1." },
+    { "key": "OWNER_USERNAME", "group": "Minecraft", "type": "string", "default": "", "label": "Owner username", "description": "Only this player can command the bot. Empty = anyone." },
+
+    { "key": "PROVIDER", "group": "LLM", "type": "enum", "options": ["openrouter", "openai", "ollama", "lmstudio", "groq", "anthropic", "deepseek", "together", "localai", "vllm", "mistral", "gemini", "xai", "perplexity", "custom"], "default": "openrouter", "label": "Provider", "description": "LLM provider." },
+    { "key": "MODEL_KEY", "group": "LLM", "type": "secret", "default": "", "label": "API key", "description": "API key for the chosen provider. Not needed for local providers." },
+    { "key": "LLM_MODEL", "group": "LLM", "type": "string", "default": "", "label": "Chat model", "description": "Primary chat model id." },
+    { "key": "LLM_AUTONOMY_MODEL", "group": "LLM", "type": "string", "default": "", "label": "Autonomy model", "description": "Optional cheaper model for background autonomy ticks. Falls back to chat model." },
+    { "key": "LLM_EMBEDDING_MODEL", "group": "LLM", "type": "string", "default": "", "label": "Embedding model", "description": "Embedding model for long-term memory retrieval." },
+    { "key": "LLM_API_BASE", "group": "LLM", "type": "string", "default": "", "label": "API base URL", "description": "Override the provider's default endpoint." },
+    { "key": "PERSONA", "group": "LLM", "type": "text", "default": "", "label": "Persona", "description": "Character persona injected into the system prompt." },
+
+    { "key": "AI_AUTONOMY", "group": "Autonomy", "type": "boolean", "default": true, "label": "AI autonomy", "description": "Enable background autonomous goals when idle." },
+    { "key": "AI_AUTONOMY_INTERVAL_MS", "group": "Autonomy", "type": "number", "default": 45000, "min": 5000, "max": 600000, "label": "Autonomy interval (ms)", "description": "Minimum ms between autonomous plans." },
+    { "key": "AI_AUTONOMY_MODE", "group": "Autonomy", "type": "enum", "options": ["llm", "rl"], "default": "llm", "label": "Autonomy mode", "description": "'llm' supervisor or Q-learning ('rl')." },
+    { "key": "ALLOW_INSECURE_CODING", "group": "Autonomy", "type": "boolean", "default": false, "label": "Allow !code", "description": "Let the model write and run its own JavaScript via !code. Off by default." },
+    { "key": "RELEVANT_ACTIONS_COUNT", "group": "Prompting", "type": "number", "default": 10, "min": -1, "max": 41, "label": "Relevant action docs", "description": "How many retrieved action docs to inject per prompt (-1 = full catalog)." },
+    { "key": "LOG_ALL_PROMPTS", "group": "Prompting", "type": "boolean", "default": false, "label": "Log all prompts", "description": "Write every LLM request/response pair to logs/prompts/." },
+    { "key": "CHAT_MAX_LENGTH", "group": "Prompting", "type": "number", "default": 96, "min": 40, "max": 256, "label": "Chat max length", "description": "Max characters per outgoing chat message." }
+  ]
+}

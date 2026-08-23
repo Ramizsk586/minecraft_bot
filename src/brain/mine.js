@@ -510,44 +510,8 @@ async function cutTreeSafely(bot, options = {}, logTypes = LOG_TYPES) {
     return { success: false, reason: 'no tree found' };
   }
 
-  const logs = findWholeTree(bot, root, logTypes);
-  if (logs.length === 0) {
-    return { success: false, reason: 'no connected logs' };
-  }
-
-  await equipToolFor(bot, logs[0].name);
-
-  try {
-    await bot.pathfinder.goto(new goals.GoalNear(root.position.x, root.position.y, root.position.z, 2));
-  } catch {}
-
-  let chopped = 0;
-  for (const log of logs) {
-    const fresh = bot.blockAt(log.position);
-    // Accept any log type in our list (not just overworld LOG_TYPES)
-    if (!fresh || (!logTypes.includes(fresh.name) && !LOG_TYPES.includes(fresh.name))) continue;
-
-    const liveThreat = scanThreatLevel(bot, options);
-    if (liveThreat.level === 'high') {
-      return { success: false, reason: `interrupted by ${liveThreat.level} threat`, chopped };
-    }
-
-    try {
-      await equipToolFor(bot, fresh.name);
-      const dug = await holdDigBlock(bot, fresh);
-      if (dug) {
-        chopped++;
-        await collectDrops(bot, goals, 250, { maxDistance: 14, maxItems: 8, passes: 1 });
-      }
-      await sleep(150);
-    } catch (err) {
-      console.log(`Brain:Mine chop error: ${err.message}`);
-    }
-  }
-
-  await collectDrops(bot, goals, 500, { maxDistance: 18, maxItems: 20, passes: 3 });
-
-  return { success: chopped > 0, reason: chopped > 0 ? 'tree chopped' : 'nothing chopped', chopped };
+  const spatialFinder = require('../library/modules/spatialFinder');
+  return await spatialFinder.fellWholeTreeSafely(bot, root, options);
 }
 
 async function mineSoftTargets(bot, options = {}) {

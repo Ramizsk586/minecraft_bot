@@ -217,24 +217,53 @@ function initMdBook() {
         }
     }
 
-    // Staged restore while viewing the Knowledge panel:
-    // 1st click expands the reader sidebar, 2nd click expands the main app sidebar.
+    // 4-Stage Cyclic Sidebar Toggle sequence while viewing Knowledge panel:
+    // 1st click: collapse main app slidepanel
+    // 2nd click: collapse knowledge page slidepanel
+    // 3rd click: uncollapse knowledge page slidepanel
+    // 4th click: uncollapse main app slidepanel
+    let kbToggleStage = 0;
+
     function handleSidebarToggle(e) {
         if (e) e.stopPropagation();
         const kbPane = document.getElementById('tab-knowledge');
         const mainSidebar = document.querySelector('.sidebar');
-        const kbActive = !!(kbPane && kbPane.classList.contains('active'));
+        const kbActive = !!(kbPane && kbPane.classList.contains('active')) || (!mainSidebar && !!sidebar);
 
-        if (kbActive && sidebar) {
-            if (sidebar.classList.contains('collapsed')) {
+        if (kbActive && sidebar && mainSidebar) {
+            const mainCollapsed = mainSidebar.classList.contains('collapsed');
+            const kbCollapsed = sidebar.classList.contains('collapsed');
+
+            // Sync toggle stage if DOM was modified externally via hotkeys
+            if (!mainCollapsed && !kbCollapsed) {
+                kbToggleStage = 0;
+            } else if (mainCollapsed && !kbCollapsed && kbToggleStage !== 3) {
+                kbToggleStage = 1;
+            } else if (mainCollapsed && kbCollapsed) {
+                kbToggleStage = 2;
+            }
+
+            if (kbToggleStage === 0) {
+                // 1st click: collapse main app slidepanel
+                mainSidebar.classList.add('collapsed');
                 sidebar.classList.remove('collapsed');
-                return;
-            }
-            if (mainSidebar && mainSidebar.classList.contains('collapsed')) {
+                kbToggleStage = 1;
+            } else if (kbToggleStage === 1) {
+                // 2nd click: collapse knowledge page slidepanel
+                sidebar.classList.add('collapsed');
+                mainSidebar.classList.add('collapsed');
+                kbToggleStage = 2;
+            } else if (kbToggleStage === 2) {
+                // 3rd click: uncollapse knowledge page slidepanel
+                sidebar.classList.remove('collapsed');
+                mainSidebar.classList.add('collapsed');
+                kbToggleStage = 3;
+            } else {
+                // 4th click: uncollapse main app slidepanel (back to initial state)
                 mainSidebar.classList.remove('collapsed');
-                return;
+                sidebar.classList.remove('collapsed');
+                kbToggleStage = 0;
             }
-            sidebar.classList.add('collapsed');
             return;
         }
 

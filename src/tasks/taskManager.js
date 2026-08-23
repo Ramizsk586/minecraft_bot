@@ -2,9 +2,14 @@
 // Manages the benchmark task lifecycle, timeouts, target validation, and cooperative state.
 
 const fs = require('fs');
+const path = require('path');
 const { Vec3 } = require('vec3');
 
-const PROGRESS_FILE = './hells_kitchen_progress.json';
+const PROGRESS_FILE = process.env.AGENT_NAME
+  ? `./hells_kitchen_progress_${process.env.AGENT_NAME}.json`
+  : './hells_kitchen_progress.json';
+
+const RESULTS_DIR = path.join(__dirname, '../../experiments/results');
 
 const cooperativeProgress = {
   read() {
@@ -44,7 +49,35 @@ class TaskManager {
     this.type = this.data.type || 'techtree'; // 'cooking', 'construction', 'techtree'
     this.timeout = this.data.timeout || 300; // in seconds
     this.startTime = Date.now();
-    this.agentId = bot.count_id || 0;
+    // AGENT_ID env is the reliable multi-agent discriminator (count_id was a
+    // Mindcraft vestige that was never assigned in this codebase).
+    this.agentId = parseInt(process.env.AGENT_ID, 10) || bot.count_id || 0;
+  }
+
+  /**
+   * Persist a machine-readable result for the evaluation harness.
+   */
+  writeResult({ score, reason }) {
+    try {
+      if (!fs.existsSync(RESULTS_DIR)) fs.mkdirSync(RESULTS_DIR, { recursive: true });
+      const record = {
+        taskId: this.taskId,
+        type: this.type,
+        agentId: this.agentId,
+        agentName: process.env.AGENT_NAME || null,
+        goal: this.data.goal || null,
+        target: this.data.target || null,
+        score,
+        reason,
+        durationSeconds: Math.round((Date.now() - this.startTime) / 1000),
+        timestamp: new Date().toISOString(),
+      };
+      const file = path.join(RESULTS_DIR, `${this.taskId}_agent${this.agentId}.json`);
+      fs.writeFileSync(file, JSON.stringify(record, null, 2), 'utf8');
+      console.log(`[Task] Result written to ${file}`);
+    } catch (err) {
+      console.error('[Task] Failed to write result file:', err.message);
+    }
   }
 
   async initialize() {
@@ -184,6 +217,7 @@ class TaskManager {
     const elapsedSeconds = (Date.now() - this.startTime) / 1000;
     if (elapsedSeconds >= this.timeout) {
       this.bot.chat(`[Task] Timeout reached after ${this.timeout} seconds.`);
+      this.writeResult({ score: 0, reason: 'timeout' });
       return { done: true, score: 0, reason: 'timeout' };
     }
 
@@ -191,6 +225,7 @@ class TaskManager {
     if (this.type === 'cooking' || this.type === 'techtree') {
       const result = this.checkItemPresence();
       if (result.success) {
+        this.writeResult({ score: result.score, reason: 'completed' });
         return { done: true, score: result.score, reason: 'completed' };
       }
     } else if (this.type === 'construction') {
@@ -201,6 +236,7 @@ class TaskManager {
         const facing = 'south'; // default orientation
         const report = validateStructure(this.bot, this.data.blueprint, origin, facing);
         if (report.valid && report.score >= 100) {
+          this.writeResult({ score: 100, reason: 'completed' });
           return { done: true, score: 100, reason: 'completed' };
         }
       }

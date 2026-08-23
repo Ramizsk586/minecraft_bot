@@ -23,7 +23,7 @@ let dashboardStatus = {
   provider: process.env.PROVIDER || 'openrouter',
   apiBase: process.env.LLM_API_BASE || '',
   model: process.env.LLM_MODEL || '',
-  apiKey: process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '',
+  apiKey: maskApiKey(process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || ''),
   botConnectionState: 'idle',
   canStartBot: true
 };
@@ -71,18 +71,26 @@ function pushLog(type, text) {
   if (io) io.emit('log', logEntry);
 }
 
+function safeStringify(value) {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 // Intercept console.log to show in dashboard
 const originalLog = console.log;
 console.log = (...args) => {
   originalLog(...args);
-  const text = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+  const text = args.map(a => typeof a === 'object' && a !== null ? safeStringify(a) : String(a)).join(' ');
   pushLog('info', text);
 };
 
 const originalError = console.error;
 console.error = (...args) => {
   originalError(...args);
-  const text = args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ');
+  const text = args.map(a => typeof a === 'object' && a !== null ? safeStringify(a) : String(a)).join(' ');
   pushLog('error', text);
 };
 
@@ -135,7 +143,21 @@ function setDashboardStatus(nextStatus = {}) {
     ...dashboardStatus,
     ...nextStatus,
   };
+  // Never broadcast the raw API key to connected web clients
+  if (dashboardStatus.apiKey) {
+    dashboardStatus.apiKey = maskApiKey(dashboardStatus.apiKey);
+  }
   emitState();
+}
+
+/**
+ * Mask an API key for safe display: keep a short prefix/suffix only.
+ */
+function maskApiKey(key) {
+  const value = String(key || '');
+  if (!value) return '';
+  if (value.length <= 8) return '••••••••';
+  return `${value.slice(0, 5)}…${value.slice(-3)}`;
 }
 
 function registerDashboardControls(handlers = {}) {
@@ -197,6 +219,78 @@ function startDashboardServer(port = 3000) {
   const server = http.createServer(app);
   io = new Server(server);
 
+  // Body parsing must be registered before any JSON POST routes below
+  app.use(express.json());
+
+  // ── Control-plane auth: random per-boot token, delivered same-origin only ──
+  const dashboardToken = process.env.DASHBOARD_TOKEN || require('crypto').randomUUID();
+
+  app.get('/api/config', (req, res) => {
+    res.json({ authToken: dashboardToken, port });
+  });
+
+  app.get('/api/settings-spec', (req, res) => {
+    try {
+      res.json(require('../config/settingsSpec').getSpec());
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/usage', (req, res) => {
+    const usage = global.llmUsage || {
+      startedAt: Date.now(), calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, bySlot: {},
+    };
+    res.json({ ...usage, uptimeSeconds: Math.round((Date.now() - usage.startedAt) / 1000) });
+  });
+
+  app.get('/api/agents', (req, res) => {
+    res.json({ agents: require('../hub/manager').list() });
+  });
+
+  app.get('/api/profiles', (req, res) => {
+    try {
+      const profilesDir = path.join(__dirname, '../../profiles');
+      if (!fs.existsSync(profilesDir)) return res.json({ profiles: [] });
+      const profiles = fs.readdirSync(profilesDir)
+        .filter(f => f.endsWith('.json'))
+        .map(f => {
+          try {
+            const p = JSON.parse(fs.readFileSync(path.join(profilesDir, f), 'utf8'));
+            return { id: path.basename(f, '.json'), name: p.name || path.basename(f, '.json'), description: p.description || '' };
+          } catch { return null; }
+        })
+        .filter(Boolean);
+      res.json({ profiles });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/profiles/apply', async (req, res) => {
+    if (typeof controlHandlers.applyProfile !== 'function') {
+      return res.status(501).json({ error: 'Profile handler not registered' });
+    }
+    try {
+      const result = await controlHandlers.applyProfile(req.body || {}, { updateEnvFile });
+      pushLog('info', `[Profile] ${result.message}`);
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  io.use((socket, next) => {
+    const token = socket.handshake.auth && socket.handshake.auth.token;
+    if (token === dashboardToken) return next();
+    originalLog(`[Dashboard] Rejected socket handshake without valid token (${socket.handshake.address})`);
+    next(new Error('unauthorized'));
+  });
+
+  // ── Phase 5: multi-agent hub ──
+  const hubManager = require('../hub/manager');
+  hubManager.bind({ io, token: dashboardToken });
+
   app.use(express.static(path.join(__dirname, '../../public')));
   app.use('/assets', express.static(path.join(__dirname, '../../assets')));
   app.use(express.json());
@@ -230,7 +324,14 @@ function startDashboardServer(port = 3000) {
   app.post('/api/provider/test', async (req, res) => {
     try {
       const { testConnection } = require('../providers');
-      const result = await testConnection(req.body || {});
+      const payload = { ...(req.body || {}) };
+      // If the UI echoed back the masked key, substitute the real one
+      if (!payload.apiKey || /…|\.\.\./.test(payload.apiKey)) {
+        const realKey = process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '';
+        if (realKey) payload.apiKey = realKey;
+        else delete payload.apiKey;
+      }
+      const result = await testConnection(payload);
       res.json(result);
     } catch (err) {
       res.status(500).json({ success: false, message: err.message });
@@ -547,6 +648,21 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
         return;
       }
 
+      // Validate/coerce against the declarative settings spec before applying.
+      // Merge (not replace) so handlers reading legacy UI keys keep working.
+      try {
+        const { validateSettingsPayload } = require('../config/settingsSpec');
+        const check = validateSettingsPayload(payload);
+        if (check.errors.length) {
+          pushLog('error', `Settings rejected: ${check.errors.join('; ')}`);
+          return;
+        }
+        if (check.ignored.length) {
+          pushLog('info', `Ignored unknown setting keys: ${check.ignored.join(', ')}`);
+        }
+        payload = { ...payload, ...check.updates };
+      } catch {}
+
       try {
         const result = await controlHandlers.saveSettings(payload, { updateEnvFile });
         if (result?.message) {
@@ -587,6 +703,33 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
       botInstance._currentTask = null;
       emitState();
     });
+
+    // ── Phase 5: agent lifecycle events ──
+    socket.emit('agents-list', hubManager.list());
+
+    socket.on('start-agent', ({ name } = {}) => {
+      const result = hubManager.startAgent(String(name || '').trim());
+      if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+      else { pushLog('info', `[Agents] Starting agent "${result.name}"...`); originalLog(`[Agents] Starting agent "${result.name}" (id=${result.agentId})`); }
+    });
+
+    socket.on('stop-agent', ({ name } = {}) => {
+      const result = hubManager.stopAgent(String(name || '').trim());
+      if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+      else { pushLog('info', `[Agents] Stopping "${name}"...`); originalLog(`[Agents] Stopping "${name}"`); }
+    });
+
+    socket.on('restart-agent', ({ name } = {}) => {
+      const result = hubManager.restartAgent(String(name || '').trim());
+      if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+    });
+
+    socket.on('send-to-agent', ({ to, message } = {}) => {
+      if (!message) return;
+      const result = hubManager.sendToBot('Dashboard', String(to || ''), String(message));
+      if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+      else pushLog('command', `[To ${to}] ${message}`);
+    });
   });
 
   server.on('error', (err) => {
@@ -598,7 +741,8 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
     }
   });
 
-  server.listen(port, () => {
+  const listenHost = process.env.DASHBOARD_HOST || '127.0.0.1';
+  server.listen(port, listenHost, () => {
     originalLog(`\n🚀 [Dashboard Server] Professional Dashboard running at http://localhost:${port}\n`);
   });
 }

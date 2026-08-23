@@ -162,6 +162,58 @@ function buildKeepList(bot) {
   return [...keep];
 }
 
+/**
+ * Drops excess disposable items to free up inventory space.
+ * Tosses lowest-value, highest-excess items first.
+ * @param {Object} bot - Mineflayer bot instance
+ * @param {Object} options
+ * @param {number} [options.maxToDrop=8] - Maximum number of item stacks to drop
+ * @param {number} [options.slotsToFree=4] - Target number of empty slots to achieve
+ * @returns {Promise<{ dropped: number, items: string[] }>}
+ */
+async function cleanupInventory(bot, options = {}) {
+  const { maxToDrop = 8, slotsToFree = 4 } = options;
+  const disposable = getDisposableItems(bot);
+  if (disposable.length === 0) return { dropped: 0, items: [] };
+
+  let emptySlots = getEmptySlotCount(bot);
+  let dropped = 0;
+  const droppedNames = [];
+
+  for (const entry of disposable) {
+    if (emptySlots >= slotsToFree) break;
+    if (dropped >= maxToDrop) break;
+
+    // Find matching item stacks in inventory
+    const stacks = bot.inventory.items().filter(i => i.name === entry.name);
+    let toDrop = entry.extra;
+
+    for (const stack of stacks) {
+      if (toDrop <= 0) break;
+      const amount = Math.min(toDrop, stack.count);
+      try {
+        await bot.toss(stack.type, stack.metadata, amount);
+        toDrop -= amount;
+        dropped++;
+        droppedNames.push(`${amount}x ${entry.name}`);
+        // Wait briefly between tosses
+        await new Promise(r => setTimeout(r, 150));
+      } catch (err) {
+        console.log(`[InventoryManager] Failed to toss ${entry.name}: ${err.message}`);
+        break;
+      }
+    }
+
+    emptySlots = getEmptySlotCount(bot);
+  }
+
+  if (dropped > 0) {
+    console.log(`[InventoryManager] Cleaned up inventory: dropped ${droppedNames.join(', ')}`);
+  }
+
+  return { dropped, items: droppedNames };
+}
+
 module.exports = {
   SURVIVAL_KEEP,
   getEmptySlotCount,
@@ -170,4 +222,5 @@ module.exports = {
   buildKeepList,
   shouldKeepItem,
   getReservedAmount,
+  cleanupInventory,
 };

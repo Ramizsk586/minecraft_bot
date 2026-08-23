@@ -12,7 +12,10 @@ function init(bot) {
 }
 
 // ─── Tool tier hierarchy (higher level = better) ────────────────────────────
-// Must match craft.js MATERIAL_TIERS levels
+// These are *mining levels* (Minecraft harvest tiers), not craft.js MATERIAL_TIERS
+// which uses progression levels (1-6). Both systems are valid for their contexts:
+//   mining level: hand=0, wooden/golden=1, stone=2, iron=3, diamond=4, netherite=5
+//   craft level:  wooden=1, golden=1, stone=2, iron=4, diamond=5, netherite=6
 const TIER_LEVELS = {
   hand:      0,
   wooden:    1,
@@ -211,7 +214,13 @@ function getRequiredToolType(blockName) {
     }
   }
   const req = BLOCK_TOOL_REQUIREMENTS[blockName];
-  return req ? req.tool : null;
+  if (req) return req.tool;
+  // Final fallback: curated block knowledge base (wiki data + family rules)
+  try {
+    const kbReq = require('../library/blockKnowledge').getRequirement(blockName);
+    if (kbReq && kbReq.tool) return kbReq.tool;
+  } catch (_) { /* KB optional */ }
+  return null;
 }
 
 /**
@@ -236,7 +245,13 @@ function getMinimumTier(blockName) {
     }
   }
   const req = BLOCK_TOOL_REQUIREMENTS[blockName];
-  return req ? req.minTier : null;
+  if (req) return req.minTier;
+  // Final fallback: curated block knowledge base (wiki data + family rules)
+  try {
+    const kbReq = require('../library/blockKnowledge').getRequirement(blockName);
+    if (kbReq && kbReq.tool && kbReq.minTier) return kbReq.minTier;
+  } catch (_) { /* KB optional */ }
+  return null;
 }
 
 /**
@@ -373,6 +388,23 @@ function checkToolForBlock(toolItem, blockName) {
 }
 
 /**
+ * Infers the preferred tool type from a block name using name-pattern heuristics.
+ * Centralizes the duplicated inference logic used by rateToolForBlock, getNeededToolCraft,
+ * and utils.js inferPreferredToolType.
+ * @param {string} blockName
+ * @returns {string|null} 'pickaxe'|'axe'|'shovel'|'hoe'|'shears'|null
+ */
+function inferBlockToolType(blockName) {
+  const b = (blockName || '').toLowerCase();
+  if (b.includes('log') || b.includes('wood') || b.includes('planks') || b.includes('stem') || b.includes('hyphae') || b.includes('chest') || b.includes('table') || b.includes('bookshelf') || b.includes('door') || b.includes('fence')) return 'axe';
+  if (b.includes('dirt') || b.includes('grass') || b.includes('sand') || b.includes('gravel') || b.includes('clay') || b.includes('mud') || b.includes('snow') || b.includes('path') || b.includes('podzol')) return 'shovel';
+  if (b.includes('leaves') || b.includes('hay') || b.includes('sponge') || b.includes('target') || b.includes('sculk') || b.includes('wart')) return 'hoe';
+  if (b.includes('cobweb') || b.includes('vine') || b.includes('lichen') || b.includes('wool') || b.includes('seagrass')) return 'shears';
+  if (b.includes('ore') || b.includes('stone') || b.includes('cobble') || b.includes('deepslate') || b.includes('brick') || b.includes('basalt') || b.includes('blackstone') || b.includes('netherrack') || b.includes('obsidian') || b.includes('amethyst')) return 'pickaxe';
+  return null;
+}
+
+/**
  * Given a held tool (or null), determine the best tool to craft for mining a specific block.
  * Returns null if current tool is sufficient or if no upgrade is possible.
  * @param {object} bot - mineflayer bot
@@ -388,16 +420,8 @@ function getNeededToolCraft(bot, blockName, currentTool) {
   if (req) {
     toolType = req.tool;
   } else {
-    // For non-required blocks, check TOOL_FOR_BLOCK style mapping
-    if (blockName.includes('log') || blockName.includes('planks') || blockName.includes('wood')) {
-      toolType = 'axe';
-    } else if (['dirt', 'grass_block', 'sand', 'gravel', 'clay', 'mud', 'soul_sand', 'soul_soil'].includes(blockName)) {
-      toolType = 'shovel';
-    } else if (blockName.includes('ore') || blockName.includes('stone') || blockName.includes('deepslate')) {
-      toolType = 'pickaxe';
-    } else {
-      return null; // No specific tool needed
-    }
+    toolType = inferBlockToolType(blockName);
+    if (!toolType) return null; // No specific tool needed
   }
 
   // Can't craft shears through tiered system
@@ -416,6 +440,114 @@ function getNeededToolCraft(bot, blockName, currentTool) {
   };
 }
 
+/**
+ * Pointing & Rating Engine for tools: calculates a numerical suitability score (0 - 5000)
+ * for a specific tool item relative to a target block.
+ * Higher score = more accurate and higher level tool for the job.
+ * Non-tool/non-shears items always score 0.
+ * @param {Object|null} item - Inventory item
+ * @param {string} blockName - Target block
+ * @returns {number} score
+ */
+function rateToolForBlock(item, blockName) {
+  if (!item || !blockName) return 0;
+
+  const itemName = item.name.toLowerCase();
+
+  // Early exit: filter out non-tool items (food, blocks, materials, etc.)
+  const isToolItem = itemName.endsWith('_pickaxe') || itemName.endsWith('_axe') ||
+    itemName.endsWith('_shovel') || itemName.endsWith('_hoe') ||
+    itemName.endsWith('_sword') || itemName === 'shears';
+  if (!isToolItem) return 0;
+  const req = getBlockRequirement(blockName);
+
+  // Preferred tool type — use requirement if available, otherwise infer from block name
+  let preferredTool = req ? req.tool : null;
+  if (!preferredTool) {
+    preferredTool = inferBlockToolType(blockName);
+  }
+
+  let score = 0;
+
+  // 1. Tool Type Accuracy Matching
+  if (preferredTool === 'shears' && itemName === 'shears') {
+    score += 1500;
+  } else if (preferredTool && (itemName.endsWith(`_${preferredTool}`) || itemName === preferredTool)) {
+    score += 1000;
+    if (req) {
+      score += 1500; // Required tool bonus
+    }
+  } else if (preferredTool && !itemName.endsWith(`_${preferredTool}`)) {
+    score -= 200; // Penalty for wrong tool category
+  }
+
+  // 2. Material Tier Level Points
+  const tierName = itemName.split('_')[0];
+  const tierLevel = TIER_LEVELS[tierName] || 0;
+  score += tierLevel * 100;
+
+  // 3. Minimum Required Tier Enforcement
+  if (req && req.minTier) {
+    const minLevel = TIER_LEVELS[req.minTier] || 0;
+    if (tierLevel < minLevel) {
+      score -= 4000; // Heavy penalty if tier is too weak to drop items
+    } else {
+      score += (tierLevel - minLevel + 1) * 200;
+    }
+  }
+
+  // 4. Durability Protection Bonus/Penalty
+  if (typeof item.durabilityUsed === 'number' && item.durabilityUsed > 0) {
+    const maxDurability = item.maxDurability || 100;
+    const remaining = maxDurability - item.durabilityUsed;
+    if (remaining <= 3) {
+      score -= 250;
+    } else {
+      score += 50;
+    }
+  } else {
+    score += 50;
+  }
+
+  // 5. Enchantment Bonuses
+  if (Array.isArray(item.enchants)) {
+    for (const ench of item.enchants) {
+      const eName = (ench.name || '').toLowerCase();
+      const lvl = ench.lvl || 1;
+      if (eName.includes('efficiency')) score += 40 * lvl;
+      if (eName.includes('fortune') && blockName.includes('ore')) score += 60 * lvl;
+      if (eName.includes('silk_touch')) score += 80;
+    }
+  }
+
+  return Math.max(0, score);
+}
+
+/**
+ * Ranks all available inventory items for a target block using the Pointing Engine.
+ * Returns array sorted by highest score first.
+ * @param {Object} bot
+ * @param {string} blockName
+ * @returns {Array<{ item: Object, score: number, name: string }>}
+ */
+function rankInventoryToolsForBlock(bot, blockName) {
+  if (!bot || !bot.inventory) return [];
+  const items = bot.inventory.items();
+
+  const rated = items.map(item => {
+    const score = rateToolForBlock(item, blockName);
+    return {
+      item,
+      score,
+      name: item.name,
+    };
+  });
+
+  rated.sort((a, b) => b.score - a.score);
+  return rated.filter(r => r.score > 0);
+}
+
+
 module.exports = {
   init,
   TIER_LEVELS,
@@ -430,4 +562,7 @@ module.exports = {
   getRequiredToolType,
   getMinimumTier,
   getNeededToolCraft,
+  inferBlockToolType,
+  rateToolForBlock,
+  rankInventoryToolsForBlock,
 };

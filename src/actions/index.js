@@ -2,6 +2,7 @@
 // Central hub that imports all action modules and routes actions to handlers.
 
 const { goals } = require('mineflayer-pathfinder');
+const actionDocs = require('../llm/actionDocs');
 
 const basicModule = require('./basic');
 const buildingModule = require('./building');
@@ -10,6 +11,9 @@ const inventoryModule = require('./inventory');
 const miningModule = require('./mining');
 const farmingModule = require('./farming');
 const tradingModule = require('./trading');
+const huntingModule = require('./hunting');
+const fishingModule = require('./fishing');
+const knowledgeModule = require('./knowledge');
 
 /**
  * Extract handlers from a module's register() result.
@@ -43,6 +47,9 @@ function createExecutor(bot) {
   const mining = miningModule.register(bot, goals);
   const farming = farmingModule.register(bot, goals);
   const trading = tradingModule.register(bot, goals);
+  const hunting = huntingModule.register(bot, goals);
+  const fishing = fishingModule.register(bot, goals);
+  const knowledge = knowledgeModule.register(bot, goals);
 
   // Merge all handlers into a single map (handles both return patterns)
   const allHandlers = {
@@ -53,9 +60,34 @@ function createExecutor(bot) {
     ...extractHandlers(mining),
     ...extractHandlers(farming),
     ...extractHandlers(trading),
+    ...extractHandlers(hunting),
+    ...extractHandlers(fishing),
+    ...extractHandlers(knowledge),
   };
-
   console.log(`📋 Action dispatcher loaded ${Object.keys(allHandlers).length} actions: ${Object.keys(allHandlers).join(', ')}`);
+
+  // ── Repeat-loop guard ──────────────────────────────────────────────────────
+  // Detects an LLM re-issuing the exact same plan over and over (Mindcraft's
+  // "fast-loop" protection, adapted to identical-payload repetition).
+  const REPEAT_WINDOW_MS = 30000;
+  const REPEAT_LIMIT = 4;
+  let recentRuns = [];
+
+  function loopGuardCheck(action) {
+    const now = Date.now();
+    recentRuns = recentRuns.filter(run => now - run.t < REPEAT_WINDOW_MS);
+    const key = JSON.stringify(action);
+    const repeats = recentRuns.filter(run => run.key === key).length;
+    if (repeats >= REPEAT_LIMIT - 1) {
+      return { blocked: true, key };
+    }
+    recentRuns.push({ key, t: now });
+    return { blocked: false, key };
+  }
+
+  function resetLoopGuard() {
+    recentRuns = [];
+  }
 
   // The unified executor
   async function executeAction(action) {
@@ -64,9 +96,26 @@ function createExecutor(bot) {
       return { success: false, error: 'invalid_action_plan' };
     }
 
+    const guard = loopGuardCheck(action);
+    if (guard.blocked) {
+      console.warn(`[LoopGuard] Identical action repeated ${REPEAT_LIMIT}x in ${REPEAT_WINDOW_MS / 1000}s — blocking:`, guard.key);
+      bot.chat('Detected a repeating action loop. Stopping.');
+      resetLoopGuard();
+      return { success: false, error: 'repeat_loop_detected' };
+    }
+
     console.log('🤖 Executing:', JSON.stringify(action));
 
-    const handler = allHandlers[action.action];
+    let handler = allHandlers[action.action];
+    if (!handler) {
+      // Grammar safety net: attempt typo repair against the action registry
+      const suggestion = actionDocs.suggestActionName(action.action);
+      if (suggestion && suggestion !== action.action) {
+        console.log(`[Grammar] Unknown action "${action.action}" auto-corrected to "${suggestion}"`);
+        handler = allHandlers[suggestion];
+      }
+    }
+
     if (handler) {
       try {
         const result = await handler(action);
@@ -80,7 +129,8 @@ function createExecutor(bot) {
         return { success: false, error: err.message };
       }
     } else {
-      bot.chat(`Unknown action: ${action.action}`);
+      const hint = actionDocs.suggestActionName(action.action);
+      bot.chat(`Unknown action: ${action.action}${hint ? ` (did you mean ${hint}?)` : ''}`);
       return { success: false, error: `unknown_action:${action.action}` };
     }
   }
@@ -89,6 +139,8 @@ function createExecutor(bot) {
   if (basic.setExecutor) {
     basic.setExecutor(executeAction);
   }
+
+  executeAction.resetLoopGuard = resetLoopGuard;
 
   return executeAction;
 }

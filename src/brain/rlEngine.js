@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const DB_DIR = path.join(__dirname, '../../memory_db');
+const DB_DIR = path.join(__dirname, '../../memory_db', process.env.AGENT_NAME || '');
 const Q_TABLE_PATH = path.join(DB_DIR, 'q_table.json');
 
 const ALPHA = 0.2;
@@ -26,6 +26,9 @@ const CORTEX_ACTION_MAP = {
   eat_emergency: 'eat',
   eat_critical: 'eat',
   procure_food: 'eat',
+  hunt: 'eat',
+  breed: 'eat',
+  fish: 'eat',
   combat: 'fight',
   flee_and_eat: 'flee',
   survive_high_threat: 'flee',

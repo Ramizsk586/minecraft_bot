@@ -1,4 +1,13 @@
 // ─── Farming & Food Automation ───────────────────────────────────────────────
+// Mechanics reference (Minecraft wiki):
+//  - Crops grow on random ticks. Wheat/carrots/potatoes: age 0-7, beetroot &
+//    nether wart: age 0-3.
+//  - Average seed->maturity on hydrated farmland in rows: ~24 min (wheat/
+//    carrots/potatoes), ~10 min beetroot; ~48 min in solid fields; hours if dry.
+//  - Water hydrates farmland within 4 blocks horizontally (diagonals count),
+//    at the same Y or one above -> a single source covers a 9x9 field.
+//  - Tools: hoe tills dirt/grass into farmland; crops break instantly by hand;
+//    bone meal can be applied to growing crops to advance their age.
 
 const { Vec3 } = require('vec3');
 const { sleep, findBestFood, collectDrops, digSafely } = require('../utils');
@@ -14,33 +23,69 @@ const CROP_MATURITY = {
   carrots: 7,
   potatoes: 7,
   beetroots: 3,
+  nether_wart: 3,
 };
 
-// Maps a crop name (as used in harvest action) to the seed/item to replant
+// Maps a crop BLOCK name to the seed/item used to replant it
 const CROP_TO_SEED = {
   wheat: 'wheat_seeds',
   carrots: 'carrot',
   potatoes: 'potato',
   beetroots: 'beetroot_seeds',
+  nether_wart: 'nether_wart',
 };
 
-// Maps a seed item name to the crop block name (for planting context)
+// Maps a seed ITEM name to the crop BLOCK it grows
 const SEED_TO_CROP = {
   wheat_seeds: 'wheat',
   carrot: 'carrots',
   potato: 'potatoes',
   beetroot_seeds: 'beetroots',
+  nether_wart: 'nether_wart',
+};
+
+// Soil block each seed must be planted on
+const SEED_TO_SOIL = {
+  wheat_seeds: 'farmland',
+  carrot: 'farmland',
+  potato: 'farmland',
+  beetroot_seeds: 'farmland',
+  nether_wart: 'soul_sand',
+};
+
+// Short human-readable growth-time estimates used in status reports
+const GROWTH_TIME_SHORT = {
+  wheat: '~24-31 min hydrated',
+  carrots: '~24-31 min hydrated',
+  potatoes: '~24-31 min hydrated',
+  beetroots: '~10 min hydrated',
+  nether_wart: '~34 min',
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function findHoe(bot) {
+  // Durability-aware: prefer higher tier + healthiest hoe; skip nearly-broken ones
+  try {
+    const durability = require('../brain/durability');
+    const usable = durability.findBestUsable(bot, ['_hoe']);
+    if (usable) return usable;
+  } catch (_) { /* fall through to legacy scan */ }
   const items = bot.inventory.items();
   for (const hoeName of HOE_NAMES) {
     const found = items.find(i => i.name === hoeName);
     if (found) return found;
   }
   return null;
+}
+
+// Tries to craft a hoe from what we own (planks/sticks or better tiers)
+async function craftHoeIfPossible(bot) {
+  try {
+    const craftBrain = require('../brain/craft');
+    await craftBrain.craftBestTiered(bot, 'hoe', 1, { silent: true });
+  } catch (_) { /* best effort */ }
+  return findHoe(bot);
 }
 
 function findItemByName(bot, name) {
@@ -59,6 +104,66 @@ async function navigateNear(bot, goals, pos, range = 3) {
   } catch (err) {
     console.log(`[farming] Navigation warning: ${err.message}`);
   }
+}
+
+// Crop age from the "age" block state property, falling back to legacy metadata
+function getCropAge(block) {
+  try {
+    if (typeof block.getProperties === 'function') {
+      const props = block.getProperties();
+      if (props && typeof props.age === 'number') return props.age;
+    }
+  } catch (_) { /* fall through */ }
+  return typeof block.metadata === 'number' ? block.metadata : 0;
+}
+
+function isWaterBlock(block) {
+  return !!block && (block.name === 'water' || block.name === 'flowing_water');
+}
+
+// Water hydrates farmland within 4 blocks horizontally (diagonals included),
+// at the same Y level as the farmland or one above it.
+// `cache` is an optional Map keyed by "x,y,z" to memoize results per action run.
+function isFarmlandHydrated(bot, pos, cache = null) {
+  const key = `${pos.x},${pos.y},${pos.z}`;
+  if (cache && cache.has(key)) return cache.get(key);
+
+  let hydrated = false;
+  outer:
+  for (let dy = 0; dy <= 1; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      for (let dz = -4; dz <= 4; dz++) {
+        const b = bot.blockAt(new Vec3(pos.x + dx, pos.y + dy, pos.z + dz));
+        if (isWaterBlock(b)) {
+          hydrated = true;
+          break outer;
+        }
+      }
+    }
+  }
+
+  if (cache) cache.set(key, hydrated);
+  return hydrated;
+}
+
+// Centered water-line offsets so each source hydrates its full 9-wide band:
+// size 9 -> [4]; size 18 -> [4,13]; size 27 -> [4,13,22]
+function computeWaterLines(size) {
+  const lines = [];
+  const count = Math.max(1, Math.ceil(size / 9));
+  const spacing = size / count;
+  for (let i = 0; i < count; i++) {
+    lines.push(Math.min(size - 1, Math.floor(spacing * (i + 0.5))));
+  }
+  return lines;
+}
+
+async function equipSeedsAndPlant(bot, soilBlock, seedName) {
+  const seeds = findItemByName(bot, seedName);
+  if (!seeds) return false;
+  await bot.equip(seeds, 'hand');
+  await bot.placeBlock(soilBlock, new Vec3(0, 1, 0));
+  return true;
 }
 
 // ─── Action Handlers ─────────────────────────────────────────────────────────
@@ -80,10 +185,14 @@ function register(bot, goals) {
     // Navigate to the farm area
     await navigateNear(bot, goals, new Vec3(startX, startY, startZ), 4);
 
-    // Find and equip a hoe
-    const hoe = findHoe(bot);
+    // Find and equip a hoe (auto-craft one if we have none usable)
+    let hoe = findHoe(bot);
     if (!hoe) {
-      bot.chat('I don\'t have a hoe to till the soil!');
+      bot.chat('No usable hoe — trying to craft one...');
+      hoe = await craftHoeIfPossible(bot);
+    }
+    if (!hoe) {
+      bot.chat('I don\'t have and can\'t craft a hoe to till the soil!');
       return;
     }
     await bot.equip(hoe, 'hand');
@@ -119,36 +228,41 @@ function register(bot, goals) {
       }
     }
 
-    // Water placement — dig holes every 4 blocks in the center and place water
+    // Water placement — one source hydrates a 9x9 area (radius 4 horizontally),
+    // so place centered water lines every 9 blocks instead of every 4.
     const waterBucket = findItemByName(bot, 'water_bucket');
     if (waterBucket) {
-      const centerX = startX + Math.floor(width / 2);
-      const centerZ = startZ + Math.floor(length / 2);
-      // Place water at center positions every 4 blocks
-      for (let dx = 0; dx < width; dx += 4) {
+      const xLines = computeWaterLines(width);
+      const zLines = computeWaterLines(length);
+
+      for (const dx of xLines) {
         if (bot._currentTask !== initialTask) break;
-        for (let dz = 0; dz < length; dz += 4) {
+        for (const dz of zLines) {
           if (bot._currentTask !== initialTask) break;
           const waterPos = new Vec3(startX + dx, startY - 1, startZ + dz);
           try {
+            const current = bot.blockAt(waterPos);
+            if (!current || isWaterBlock(current)) continue; // already water
+
             await navigateNear(bot, goals, waterPos, 3);
-            const waterBlock = bot.blockAt(waterPos);
-            if (waterBlock && waterBlock.name !== 'air') {
-              const digResult = await digSafely(bot, waterBlock, { requireDrops: true });
-              if (!digResult.success) {
-                console.log(`[Farming] Skipped unsafe water-channel dig for ${waterBlock.name}: ${digResult.reason}`);
-                continue;
-              }
-              await sleep(200);
-              // Place water
-              const bucket = findItemByName(bot, 'water_bucket');
-              if (bucket) {
-                await bot.equip(bucket, 'hand');
-                const belowBlock = bot.blockAt(new Vec3(waterPos.x, waterPos.y - 1, waterPos.z));
-                if (belowBlock) {
-                  await bot.placeBlock(belowBlock, new Vec3(0, 1, 0));
-                  await sleep(200);
-                }
+            const fresh = bot.blockAt(waterPos);
+            if (!fresh || isWaterBlock(fresh)) continue;
+
+            const digResult = await digSafely(bot, fresh, { requireDrops: true });
+            if (!digResult.success) {
+              console.log(`[Farming] Skipped unsafe water-channel dig for ${fresh.name}: ${digResult.reason}`);
+              continue;
+            }
+            await sleep(200);
+
+            // Place water into the dug hole (the block below the hole's position)
+            const bucket = findItemByName(bot, 'water_bucket');
+            if (bucket) {
+              await bot.equip(bucket, 'hand');
+              const belowBlock = bot.blockAt(new Vec3(waterPos.x, waterPos.y - 1, waterPos.z));
+              if (belowBlock) {
+                await bot.placeBlock(belowBlock, new Vec3(0, 1, 0));
+                await sleep(200);
               }
             }
           } catch (err) {
@@ -156,11 +270,14 @@ function register(bot, goals) {
           }
         }
       }
+    } else {
+      bot.chat('No water bucket — crops will grow slowly without hydration.');
     }
 
     // Plant crops if specified
     let plantedCount = 0;
     if (crop) {
+      const expectedSoil = SEED_TO_SOIL[crop] || 'farmland';
       const seedItem = findItemByName(bot, crop);
       if (seedItem) {
         for (let dx = 0; dx < width; dx++) {
@@ -169,7 +286,7 @@ function register(bot, goals) {
             if (bot._currentTask !== initialTask) break;
             const blockPos = new Vec3(startX + dx, startY - 1, startZ + dz);
             const block = bot.blockAt(blockPos);
-            if (!block || block.name !== 'farmland') continue;
+            if (!block || block.name !== expectedSoil) continue;
 
             // Check if the block above is air (nothing planted yet)
             const aboveBlock = bot.blockAt(new Vec3(blockPos.x, blockPos.y + 1, blockPos.z));
@@ -177,15 +294,13 @@ function register(bot, goals) {
 
             try {
               await navigateNear(bot, goals, blockPos, 3);
-              const seeds = findItemByName(bot, crop);
-              if (!seeds) {
-                bot.chat('Ran out of seeds!');
-                break;
-              }
-              await bot.equip(seeds, 'hand');
-              const farmlandBlock = bot.blockAt(blockPos);
-              if (farmlandBlock && farmlandBlock.name === 'farmland') {
-                await bot.placeBlock(farmlandBlock, new Vec3(0, 1, 0));
+              const soilBlock = bot.blockAt(blockPos);
+              if (soilBlock && soilBlock.name === expectedSoil) {
+                const ok = await equipSeedsAndPlant(bot, soilBlock, crop);
+                if (!ok) {
+                  bot.chat('Ran out of seeds!');
+                  break;
+                }
                 plantedCount++;
                 await sleep(200);
               }
@@ -204,49 +319,58 @@ function register(bot, goals) {
 
   // ── 2. plant ─────────────────────────────────────────────────────────────
 
-  async function plant(action) {
-    const crop = action.crop || 'wheat_seeds';
-    bot.chat(`Planting ${crop} on nearby farmland...`);
-
-    const farmlandId = bot.registry.blocksByName['farmland']?.id;
-    if (farmlandId == null) {
-      bot.chat('Could not find farmland block type in registry.');
-      return;
+  // Plants one seed type on empty soil near the bot.
+  // Prioritizes hydrated farmland (crops grow ~2x faster near water).
+  async function plantSeedType(seedName, quiet = false) {
+    const cropBlock = SEED_TO_CROP[seedName] || seedName;
+    const soilName = SEED_TO_SOIL[seedName] || 'farmland';
+    const soilEntry = bot.registry.blocksByName[soilName];
+    if (!soilEntry) {
+      if (!quiet) bot.chat(`Could not find ${soilName} in registry.`);
+      return 0;
     }
 
-    const farmlandPositions = bot.findBlocks({
-      matching: farmlandId,
+    let positions = bot.findBlocks({
+      matching: soilEntry.id,
       maxDistance: 32,
       count: 100,
     });
 
-    if (farmlandPositions.length === 0) {
-      bot.chat('No farmland found nearby!');
-      return;
+    if (positions.length === 0) {
+      if (!quiet) bot.chat(`No ${soilName} found nearby!`);
+      return 0;
+    }
+
+    // Hydrated farmland first (growth probability roughly doubles vs dry)
+    let hydrationCache = null;
+    if (soilName === 'farmland') {
+      hydrationCache = new Map();
+      positions = positions.slice().sort((a, b) =>
+        (isFarmlandHydrated(bot, b, hydrationCache) ? 1 : 0) -
+        (isFarmlandHydrated(bot, a, hydrationCache) ? 1 : 0)
+      );
     }
 
     let planted = 0;
     const initialTask = bot._currentTask;
 
-    for (const pos of farmlandPositions) {
+    for (const pos of positions) {
       if (bot._currentTask !== initialTask) break;
       // Check if the block above is air
-      const abovePos = pos.offset(0, 1, 0);
-      const aboveBlock = bot.blockAt(abovePos);
+      const aboveBlock = bot.blockAt(pos.offset(0, 1, 0));
       if (!aboveBlock || aboveBlock.name !== 'air') continue;
 
-      const seeds = findItemByName(bot, crop);
-      if (!seeds) {
-        bot.chat(`Ran out of ${crop}!`);
+      if (countItemByName(bot, seedName) === 0) {
+        if (!quiet) bot.chat(`Ran out of ${seedName}!`);
         break;
       }
 
       try {
         await navigateNear(bot, goals, pos, 3);
-        await bot.equip(seeds, 'hand');
-        const farmlandBlock = bot.blockAt(pos);
-        if (farmlandBlock && farmlandBlock.name === 'farmland') {
-          await bot.placeBlock(farmlandBlock, new Vec3(0, 1, 0));
+        const soilBlock = bot.blockAt(pos);
+        if (soilBlock && soilBlock.name === soilName) {
+          const ok = await equipSeedsAndPlant(bot, soilBlock, seedName);
+          if (!ok) break;
           planted++;
           await sleep(200);
         }
@@ -255,28 +379,55 @@ function register(bot, goals) {
       }
     }
 
-    bot.chat(`Planted ${planted} ${crop}.`);
+    return planted;
+  }
+
+  async function plant(action) {
+    let seedTypes;
+    if (!action.crop || action.crop === 'all') {
+      // Plant everything we have seeds for
+      seedTypes = Object.keys(SEED_TO_CROP).filter(name => countItemByName(bot, name) > 0);
+      if (seedTypes.length === 0) {
+        bot.chat('I don\'t have any seeds to plant.');
+        return;
+      }
+    } else {
+      seedTypes = [action.crop];
+      if (countItemByName(bot, action.crop) === 0) {
+        bot.chat(`I don't have any ${action.crop}.`);
+        return;
+      }
+    }
+
+    if (!action.crop || action.crop === 'all') bot.chat('Planting all available seeds...');
+    else bot.chat(`Planting ${action.crop} on nearby farmland...`);
+
+    let total = 0;
+    const initialTask = bot._currentTask;
+    const isAll = !action.crop || action.crop === 'all';
+    for (const seedName of seedTypes) {
+      if (bot._currentTask !== initialTask) break;
+      total += await plantSeedType(seedName, isAll);
+    }
+
+    bot.chat(total > 0 ? `Planted ${total} crops.` : 'Nothing was planted (no empty soil reachable).');
   }
 
   // ── 3. harvest ───────────────────────────────────────────────────────────
 
-  async function harvest(action) {
-    const cropName = action.crop || 'wheat';
-    const replant  = action.replant !== undefined ? action.replant : true;
-
+  // Harvests one crop type. Returns { harvested, replanted, found }.
+  async function harvestCropType(cropName, replant, quiet) {
     const maxAge = CROP_MATURITY[cropName];
     if (maxAge == null) {
-      bot.chat(`Unknown crop: ${cropName}. Supported: wheat, carrots, potatoes, beetroots.`);
-      return;
+      if (!quiet) bot.chat(`Unknown crop: ${cropName}. Supported: ${Object.keys(CROP_MATURITY).join(', ')}.`);
+      return { harvested: 0, replanted: 0, found: 0 };
     }
 
     const cropBlockEntry = bot.registry.blocksByName[cropName];
     if (!cropBlockEntry) {
-      bot.chat(`Could not find block type for "${cropName}" in registry.`);
-      return;
+      if (!quiet) bot.chat(`Could not find block type for "${cropName}" in registry.`);
+      return { harvested: 0, replanted: 0, found: 0 };
     }
-
-    bot.chat(`Harvesting mature ${cropName}...`);
 
     const cropPositions = bot.findBlocks({
       matching: cropBlockEntry.id,
@@ -285,28 +436,30 @@ function register(bot, goals) {
     });
 
     if (cropPositions.length === 0) {
-      bot.chat(`No ${cropName} found nearby.`);
-      return;
+      if (!quiet) bot.chat(`No ${cropName} found nearby.`);
+      return { harvested: 0, replanted: 0, found: 0 };
     }
 
     let harvested = 0;
     let replanted = 0;
     const seedName = CROP_TO_SEED[cropName];
+    const soilName = SEED_TO_SOIL[seedName] || 'farmland';
     const initialTask = bot._currentTask;
 
     for (const pos of cropPositions) {
       if (bot._currentTask !== initialTask) break;
       const block = bot.blockAt(pos);
-      if (!block) continue;
+      if (!block || block.name !== cropName) continue;
 
-      // Check maturity via metadata (block state value)
-      const age = block.metadata;
+      // Check maturity via the "age" block state
+      const age = getCropAge(block);
       if (age < maxAge) continue;
 
       try {
         await navigateNear(bot, goals, pos, 3);
         const freshBlock = bot.blockAt(pos);
         if (!freshBlock || freshBlock.name !== cropName) continue;
+        if (getCropAge(freshBlock) < maxAge) continue;
 
         await bot.dig(freshBlock);
         harvested++;
@@ -316,13 +469,12 @@ function register(bot, goals) {
         if (replant && seedName) {
           const seeds = findItemByName(bot, seedName);
           if (seeds) {
-            // The farmland block should be at pos.y - 1 (or at pos.y if the crop was at pos.y)
-            // After harvesting, the crop block is gone, farmland should be below
-            const farmlandPos = new Vec3(pos.x, pos.y - 1, pos.z);
-            const farmlandBlock = bot.blockAt(farmlandPos);
-            if (farmlandBlock && farmlandBlock.name === 'farmland') {
+            // The soil block sits directly below where the crop was
+            const soilPos = new Vec3(pos.x, pos.y - 1, pos.z);
+            const soilBlock = bot.blockAt(soilPos);
+            if (soilBlock && soilBlock.name === soilName) {
               await bot.equip(seeds, 'hand');
-              await bot.placeBlock(farmlandBlock, new Vec3(0, 1, 0));
+              await bot.placeBlock(soilBlock, new Vec3(0, 1, 0));
               replanted++;
               await sleep(200);
             }
@@ -333,10 +485,192 @@ function register(bot, goals) {
       }
     }
 
-    bot.chat(`Harvested ${harvested} ${cropName}${replant ? `, replanted ${replanted}` : ''}.`);
+    return { harvested, replanted, found: cropPositions.length };
   }
 
-  // ── 4. farm_cycle ────────────────────────────────────────────────────────
+  async function harvest(action) {
+    const replant = action.replant !== undefined ? action.replant : true;
+    const requested = action.crop;
+
+    // No specific crop (or "all") -> harvest every mature crop type
+    if (!requested || requested === 'all') {
+      bot.chat('Harvesting all mature crops...');
+      let totalHarvested = 0;
+      let totalReplanted = 0;
+      const perCrop = [];
+      const initialTask = bot._currentTask;
+
+      for (const cropName of Object.keys(CROP_MATURITY)) {
+        if (bot._currentTask !== initialTask) break;
+        const result = await harvestCropType(cropName, replant, true);
+        if (result.harvested > 0) {
+          totalHarvested += result.harvested;
+          totalReplanted += result.replanted;
+          perCrop.push(`${cropName}: ${result.harvested}`);
+        }
+      }
+
+      bot.chat(
+        totalHarvested > 0
+          ? `Harvested ${totalHarvested} crops (${perCrop.join(', ')})${replant ? `, replanted ${totalReplanted}` : ''}.`
+          : 'No mature crops found nearby.'
+      );
+      return;
+    }
+
+    if (CROP_MATURITY[requested] == null) {
+      bot.chat(`Unknown crop: ${requested}. Supported: ${Object.keys(CROP_MATURITY).join(', ')}.`);
+      return;
+    }
+
+    bot.chat(`Harvesting mature ${requested}...`);
+    const result = await harvestCropType(requested, replant, false);
+
+    if (result.found === 0) return; // message already sent
+    bot.chat(
+      result.harvested > 0
+        ? `Harvested ${result.harvested} ${requested}${replant ? `, replanted ${result.replanted}` : ''}.`
+        : `No mature ${requested} yet — they need ${GROWTH_TIME_SHORT[requested]} after planting.`
+    );
+  }
+
+  // ── 4. bonemeal ──────────────────────────────────────────────────────────
+
+  // Applies bone meal to growing (immature) crops to skip growth stages.
+  async function bonemeal(action) {
+    const requested = action.crop;
+    if (requested && requested !== 'all' && CROP_MATURITY[requested] == null) {
+      bot.chat(`Unknown crop: ${requested}. Supported: ${Object.keys(CROP_MATURITY).join(', ')}.`);
+      return;
+    }
+
+    let boneMealCount = countItemByName(bot, 'bone_meal');
+    if (boneMealCount === 0) {
+      // Craft bone meal from bones (1 bone -> 3 bone meal)
+      const bones = countItemByName(bot, 'bone');
+      if (bones > 0) {
+        try {
+          const craftBrain = require('../brain/craft');
+          await craftBrain.craft(bot, 'bone_meal', bones, { silent: true });
+        } catch (_) { /* best effort */ }
+        boneMealCount = countItemByName(bot, 'bone_meal');
+      }
+    }
+    if (boneMealCount === 0) {
+      bot.chat('I don\'t have any bone meal (kill skeletons for bones to craft it).');
+      return;
+    }
+
+    const typesToBoost = requested && requested !== 'all'
+      ? [requested]
+      : Object.keys(CROP_MATURITY);
+
+    const targets = [];
+    for (const cropName of typesToBoost) {
+      const entry = bot.registry.blocksByName[cropName];
+      if (!entry) continue;
+      const positions = bot.findBlocks({ matching: entry.id, maxDistance: 32, count: 100 });
+      for (const pos of positions) {
+        const block = bot.blockAt(pos);
+        if (block && block.name === cropName && getCropAge(block) < CROP_MATURITY[cropName]) {
+          targets.push({ pos, name: cropName });
+        }
+      }
+    }
+
+    if (targets.length === 0) {
+      bot.chat('No growing crops to boost nearby.');
+      return;
+    }
+
+    bot.chat(`Applying bone meal to ${targets.length} growing crops...`);
+
+    let used = 0;
+    const initialTask = bot._currentTask;
+
+    for (const target of targets) {
+      if (bot._currentTask !== initialTask) break;
+      if (countItemByName(bot, 'bone_meal') === 0) break;
+
+      try {
+        await navigateNear(bot, goals, target.pos, 3);
+        const fresh = bot.blockAt(target.pos);
+        if (!fresh || fresh.name !== target.name) continue;
+        if (getCropAge(fresh) >= CROP_MATURITY[target.name]) continue; // already mature
+
+        const meal = findItemByName(bot, 'bone_meal');
+        if (!meal) break;
+        await bot.equip(meal, 'hand');
+        await bot.activateBlock(fresh);
+        used++;
+        await sleep(150);
+      } catch (err) {
+        console.log(`[farming] Bonemeal error at ${target.pos}: ${err.message}`);
+      }
+    }
+
+    bot.chat(used > 0 ? `Used ${used} bone meal on crops.` : 'Couldn\'t apply any bone meal.');
+  }
+
+  // ── 5. farm_status ───────────────────────────────────────────────────────
+
+  // Reports field state: mature/growing counts per crop, empty farmland and
+  // how much of it is hydrated, plus seeds in inventory and growth estimates.
+  async function farmStatus() {
+    const lines = [];
+    const cache = new Map();
+    let totalMature = 0;
+    let totalGrowing = 0;
+
+    for (const cropName of Object.keys(CROP_MATURITY)) {
+      const entry = bot.registry.blocksByName[cropName];
+      if (!entry) continue;
+      const positions = bot.findBlocks({ matching: entry.id, maxDistance: 32, count: 200 });
+      if (positions.length === 0) continue;
+
+      let mature = 0;
+      for (const pos of positions) {
+        const block = bot.blockAt(pos);
+        if (block && block.name === cropName && getCropAge(block) >= CROP_MATURITY[cropName]) mature++;
+      }
+      const growing = positions.length - mature;
+      totalMature += mature;
+      totalGrowing += growing;
+      lines.push(`${cropName}: ${mature} mature, ${growing} growing (matures in ${GROWTH_TIME_SHORT[cropName]})`);
+    }
+
+    const farmlandEntry = bot.registry.blocksByName['farmland'];
+    if (farmlandEntry) {
+      const farmlandPositions = bot.findBlocks({ matching: farmlandEntry.id, maxDistance: 32, count: 200 });
+      let empty = 0;
+      let emptyHydrated = 0;
+      for (const pos of farmlandPositions) {
+        const above = bot.blockAt(pos.offset(0, 1, 0));
+        if (above && above.name === 'air') {
+          empty++;
+          if (isFarmlandHydrated(bot, pos, cache)) emptyHydrated++;
+        }
+      }
+      if (empty > 0) {
+        lines.push(`Empty farmland: ${empty} (${emptyHydrated} hydrated${emptyHydrated < empty ? `, ${empty - emptyHydrated} dry` : ''})`);
+      }
+    }
+
+    const seedCounts = Object.keys(SEED_TO_CROP)
+      .map(name => `${name} x${countItemByName(bot, name)}`)
+      .filter(part => !part.endsWith('x0'));
+    lines.push(seedCounts.length > 0 ? `Seeds: ${seedCounts.join(', ')}` : 'No seeds in inventory.');
+
+    if (lines.length <= 1) {
+      lines.unshift('No crops or farmland found within 32 blocks.');
+    } else {
+      lines.unshift(`Farm status: ${totalMature} ready to harvest, ${totalGrowing} still growing.`);
+    }
+
+    return { success: true, report: lines };
+  }
+
+  // ── 6. farm_cycle ────────────────────────────────────────────────────────
 
   async function farmCycle(action) {
     bot.chat('Starting farm cycle...');
@@ -356,36 +690,22 @@ function register(bot, goals) {
       });
 
       if (positions.length > 0) {
-        await harvest({ crop: cropName, replant: true });
-        summary.push(`Processed ${cropName}`);
+        const result = await harvestCropType(cropName, true, true);
+        if (result.harvested > 0) {
+          summary.push(`Harvested ${result.harvested} ${cropName}${result.replanted ? ` (replanted ${result.replanted})` : ''}`);
+        } else {
+          summary.push(`${cropName}: all still growing (${GROWTH_TIME_SHORT[cropName]})`);
+        }
       }
     }
 
-    // Step 2: Plant seeds on any empty farmland
-    // Try planting any seeds we have
+    // Step 2: Plant every seed type we own on any empty suitable soil
     if (bot._currentTask !== initialTask) return;
-    const seedTypes = ['wheat_seeds', 'carrot', 'potato', 'beetroot_seeds'];
-    for (const seedName of seedTypes) {
-      const seedItem = findItemByName(bot, seedName);
-      if (seedItem) {
-        const farmlandId = bot.registry.blocksByName['farmland']?.id;
-        if (farmlandId != null) {
-          const emptyFarmland = bot.findBlocks({
-            matching: farmlandId,
-            maxDistance: 32,
-            count: 100,
-          }).filter(pos => {
-            const above = bot.blockAt(pos.offset(0, 1, 0));
-            return above && above.name === 'air';
-          });
-
-          if (emptyFarmland.length > 0) {
-            await plant({ crop: seedName });
-            summary.push(`Planted ${seedName}`);
-            break; // Only plant one type of seed per cycle to avoid confusion
-          }
-        }
-      }
+    for (const seedName of Object.keys(SEED_TO_CROP)) {
+      if (bot._currentTask !== initialTask) break;
+      if (countItemByName(bot, seedName) === 0) continue;
+      const planted = await plantSeedType(seedName, true);
+      if (planted > 0) summary.push(`Planted ${planted} ${seedName}`);
     }
 
     // Step 3: Check food level and eat if needed
@@ -441,7 +761,7 @@ function register(bot, goals) {
     bot.chat(`Farm cycle complete: ${summary.length > 0 ? summary.join(', ') : 'nothing to do'}.`);
   }
 
-  // ── 5. auto_eat ──────────────────────────────────────────────────────────
+  // ── 7. auto_eat ──────────────────────────────────────────────────────────
 
   async function autoEat(action) {
     const food = findBestFood(bot);
@@ -460,7 +780,7 @@ function register(bot, goals) {
     }
   }
 
-  // ── 6. craft_food ────────────────────────────────────────────────────────
+  // ── 8. craft_food ────────────────────────────────────────────────────────
 
   async function craftFood(action) {
     const item  = action.item  || 'bread';
@@ -591,6 +911,8 @@ function register(bot, goals) {
     create_farm: async (action) => await createFarm(action),
     plant:       async (action) => await plant(action),
     harvest:     async (action) => await harvest(action),
+    bonemeal:    async (action) => await bonemeal(action),
+    farm_status: async () => await farmStatus(),
     farm_cycle:  async (action) => await farmCycle(action),
     auto_eat:    async (action) => await autoEat(action),
     craft_food:  async (action) => await craftFood(action),

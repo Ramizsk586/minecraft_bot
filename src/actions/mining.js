@@ -646,55 +646,11 @@ function register(bot, goals) {
     }
 
     const rootBlock = bot.blockAt(basePos);
-    const treeLogs = findWholeTree(bot, rootBlock);
-    if (treeLogs.length === 0) {
-      bot.chat("Couldn't identify the full tree.");
-      return;
-    }
+    const spatialFinder = require('../library/modules/spatialFinder');
+    const result = await spatialFinder.fellWholeTreeSafely(bot, rootBlock);
+    bot.chat(`Chopped ${result.choppedCount || 0} ${rootBlock.name.replace(/_/g, ' ')} from the tree completely.`);
 
-    const logType = treeLogs[0].name;
-    bot.chat(`Found a ${logType.replace('_log', '')} tree (${treeLogs.length} logs). Chopping it completely...`);
-
-    // Navigate to base
-    try {
-      await bot.pathfinder.goto(
-        new goals.GoalNear(basePos.x, basePos.y, basePos.z, 2)
-      );
-    } catch (err) {
-      console.log(`Pathfinder error to tree base: ${err.message}`);
-    }
-
-    // Equip best axe (and upgrade if possible)
-    await ensureMiningTool(bot, logType);
-
-    let chopped = 0;
-    const initialTask = bot._currentTask;
-
-    // Chop from bottom to top
-    for (const logBlock of treeLogs) {
-      if (bot.interrupt_code) throw new Error('aborted');
-      if (bot._currentTask !== initialTask) break;
-      try {
-        const fresh = bot.blockAt(logBlock.position);
-        if (fresh && logIdSet.has(fresh.type)) {
-          // Ensure axe is equipped and check for upgrade before digging each log
-          await ensureMiningTool(bot, logType);
-          const dug = await holdDigBlock(bot, goals, fresh);
-          if (!dug) continue;
-          chopped++;
-          await collectDrops(bot, goals, 250, { maxDistance: 14, maxItems: 8, passes: 1 });
-        }
-      } catch (err) {
-        console.log(`Chop error: ${err.message}`);
-      }
-    }
-
-    // Collect all drops (logs, saplings, apples)
-    await collectDrops(bot, goals, 500, { maxDistance: 18, maxItems: 20, passes: 3 });
-
-    bot.chat(`Chopped ${chopped} ${logType} from the tree.`);
-
-    return { basePos, logType, chopped, positions: treeLogs.map(block => block.position.clone()) };
+    return { basePos, logType: rootBlock.name, chopped: result.choppedCount || 0 };
   }
 
   // ── gather_wood ─────────────────────────────────────────────────────────

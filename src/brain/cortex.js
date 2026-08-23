@@ -23,6 +23,7 @@ const craftBrain     = require('./craft');
 const inventoryManager = require('./inventoryManager');
 const mineBrain      = require('./mine');
 const swimBrain      = require('./swim');
+const huntBrain      = require('./hunt');
 const cookController = require('../cook');
 const biom           = require('../biom/index');  // biome-specific survival plans
 
@@ -41,6 +42,7 @@ const PRIORITIES = {
   cook:           20,
   inventory:      22,
   gather:         25,
+  hunt:           30,
   upgrade:        30,
   craft_tools:    35,
   night_safety:   50,
@@ -58,6 +60,8 @@ const ACTION_COOLDOWNS = {
   reach_shore: 6000,
   night_safety: 12000,
   gather_resources: 12000,
+  hunt: 45000,
+  fish: 60000,
   relocate_biome: 20000,
   craft_tools: 8000,
   upgrade_tools: 12000,
@@ -111,12 +115,14 @@ let _options      = {};
 let _tickHandle   = null;
 let _running      = false;
 
-// Action lock — only ONE action at a time
+// Action lock — only ONE action at a time with priority preemption & cancellation
 const _lock = {
   owner:    null,    // string name of current action
   priority: 0,       // priority of current action
   startedAt: 0,      // when the action started
   maxDurationMs: 0,  // max allowed duration before force-release
+  abortController: null,
+  isPreempted: false,
 };
 
 // State tracking
@@ -147,6 +153,28 @@ const _state = {
     lastState: null,
   },
 };
+
+// Advanced Tick Telemetry & Diagnostics
+const _telemetry = {
+  serverTPS: 20.0,
+  lagFactor: 1.0,
+  microTicks: 0,
+  tacticalTicks: 0,
+  strategicTicks: 0,
+  preemptionCount: 0,
+  avgTickMs: 0,
+  maxTickMs: 0,
+  lastTickDurationMs: 0,
+  deltaHealthRate: 0.0,
+  healthSpikeEmergency: false,
+  tickHistory: [],
+};
+
+let _microTickHandle   = null;
+let _strategicTickHandle = null;
+let _physicTickTimes    = [];
+let _healthHistory      = [];
+let _onPhysicTickListener = null;
 
 const DEATH_RECOVERY_MAX_DISTANCE = 96;
 const DEATH_RECOVERY_EXPIRY_MS = 180000;
@@ -445,6 +473,34 @@ async function handleDeathRecovery() {
 // ─── Action Lock ─────────────────────────────────────────────────────────────
 // Mutex-style lock preventing action overlap with priority-based preemption.
 
+function _onPhysicTick() {
+  const now = Date.now();
+  _physicTickTimes.push(now);
+  if (_physicTickTimes.length > 20) _physicTickTimes.shift();
+  if (_physicTickTimes.length >= 2) {
+    const durationSec = (now - _physicTickTimes[0]) / 1000;
+    const tps = Math.min(20.0, Math.max(0.5, (_physicTickTimes.length - 1) / durationSec));
+    _telemetry.serverTPS = Math.round(tps * 10) / 10;
+    _telemetry.lagFactor = Math.max(1.0, Math.min(3.0, 20.0 / _telemetry.serverTPS));
+  }
+}
+
+function _trackHealthDelta(health) {
+  const now = Date.now();
+  _healthHistory.push({ health, time: now });
+  _healthHistory = _healthHistory.filter(h => now - h.time <= 2500);
+  if (_healthHistory.length >= 2) {
+    const oldest = _healthHistory[0];
+    const dtSec = (now - oldest.time) / 1000;
+    if (dtSec > 0.1) {
+      const dh = health - oldest.health;
+      const dhdt = dh / dtSec;
+      _telemetry.deltaHealthRate = Math.round(dhdt * 10) / 10;
+      _telemetry.healthSpikeEmergency = dhdt <= -4.0;
+    }
+  }
+}
+
 function isLocked() {
   if (!_lock.owner) return false;
   // Check if current action has expired
@@ -460,7 +516,15 @@ function acquireLock(actionName, priority, maxDurationMs = 15000) {
   if (isLocked()) {
     // Can we preempt?
     if (priority > _lock.priority) {
-      log(`Preempting ${_lock.owner} (pri=${_lock.priority}) with ${actionName} (pri=${priority})`);
+      log(`⚡ Priority Preemption: ${_lock.owner} (pri=${_lock.priority}) preempted by ${actionName} (pri=${priority})`);
+      _telemetry.preemptionCount++;
+      _lock.isPreempted = true;
+      if (_lock.abortController) {
+        try { _lock.abortController.abort(); } catch {}
+      }
+      if (_bot && _bot.pathfinder && typeof _bot.pathfinder.isMoving === 'function' && _bot.pathfinder.isMoving()) {
+        try { _bot.pathfinder.stop(); } catch {}
+      }
       releaseLock(_lock.owner);
     } else {
       return false; // Current action has equal or higher priority
@@ -469,16 +533,23 @@ function acquireLock(actionName, priority, maxDurationMs = 15000) {
   _lock.owner = actionName;
   _lock.priority = priority;
   _lock.startedAt = Date.now();
-  _lock.maxDurationMs = maxDurationMs;
+  _lock.maxDurationMs = Math.round(maxDurationMs * _telemetry.lagFactor);
+  _lock.abortController = new AbortController();
+  _lock.isPreempted = false;
   return true;
 }
 
 function releaseLock(actionName) {
   if (_lock.owner === actionName || actionName === undefined) {
+    if (_lock.abortController) {
+      try { _lock.abortController.abort(); } catch {}
+    }
     _lock.owner = null;
     _lock.priority = 0;
     _lock.startedAt = 0;
     _lock.maxDurationMs = 0;
+    _lock.abortController = null;
+    _lock.isPreempted = false;
   }
 }
 
@@ -534,12 +605,12 @@ function clearAutonomyBlock(key) {
 
 function shouldEscalateToLLM(reason = '', situation = null) {
   const text = String(reason || '').toLowerCase();
-  if (!text) return false;
-  if (/missing|unknown|no crafting table|no pickaxe|no tool|cannot|can't|blocked|stuck|unavailable|failed/.test(text)) {
+  if (!text) return true; // Default to LLM escalation on any unspecified failure
+  if (/missing|unknown|no crafting table|no pickaxe|no tool|cannot|can't|blocked|stuck|unavailable|failed|aborted|path|route|no tree|no ore/i.test(text)) {
     return true;
   }
-  if (situation && situation.survivalScore >= 60 && situation.threatReport?.level === 'none') {
-    return /idle|nothing|insufficient|no target/.test(text);
+  if (situation && situation.survivalScore >= 40 && situation.threatReport?.level !== 'high') {
+    return true; // Proactively escalate to LLM whenever safe and any action encounters resistance
   }
   return false;
 }
@@ -1051,7 +1122,7 @@ function selectAction(situation) {
           }
 
           try {
-            const huntResult = await eatBrain.huntPassiveFood(_bot, { silent: false });
+            const huntResult = await huntBrain.huntAnimals(_bot, { silent: false, count: 1, cook: false, maxDurationMs: 25000 });
             if (huntResult.success) {
               if (threatReport.level === 'none') {
                 try { await cookController.cookBestFood(_bot); } catch {}
@@ -1063,6 +1134,53 @@ function selectAction(situation) {
           }
         },
       });
+    }
+  }
+
+  // ── 7b. Proactive hunting ──
+  // Hungry with low food stock and passive animals around. The completely
+  // empty-inventory case is handled by procure_food above (priority 40), so
+  // the two candidates never fight over the same situation; and the cortex
+  // single-slot mutex guarantees only one runs at any moment anyway.
+  if (threatReport.level === 'none' && health > 12 && food <= 12) {
+    const huntableNearby = huntBrain.countNearbyHuntable(_bot, 24);
+    if (huntableNearby > 0) {
+      actions.push({
+        name: 'hunt',
+        priority: PRIORITIES.hunt,
+        maxDuration: 30000,
+        execute: async () => {
+          announce('hunt', `Hunting for food (${huntableNearby} animals nearby)...`, 20000);
+          const result = await huntBrain.huntAnimals(_bot, { silent: true, count: 1, cook: false, maxDurationMs: 25000, ecologyGuard: true });
+          if (result.success && _bot.food <= 14) {
+            try { await eatBrain.eat(_bot, { silent: true, force: false }); } catch {}
+          }
+        },
+      });
+    }
+  }
+
+  // ── 7c. Fishing fallback ──
+  // Hungry, no land animals around, but water nearby → cast a line instead.
+  // Sits below hunting so animals stay the preferred source.
+  if (threatReport.level === 'none' && health > 12 && food <= 13) {
+    const animalsNearby = huntBrain.countNearbyHuntable(_bot, 24);
+    if (animalsNearby === 0) {
+      const waterNearby = world.getNearestBlock(_bot, 'water', 24);
+      if (waterNearby) {
+        actions.push({
+          name: 'fish',
+          priority: PRIORITIES.hunt - 2,
+          maxDuration: 45000,
+          execute: async () => {
+            announce('fish', '🎣 No land animals around — fishing for food...', 20000);
+            const result = await fishingBrain.fishNow(_bot, { silent: true, count: 3, maxDurationMs: 40000 });
+            if (result.success && _bot.food <= 14) {
+              try { await eatBrain.eat(_bot, { silent: true }); } catch {}
+            }
+          },
+        });
+      }
     }
   }
 
@@ -1263,12 +1381,17 @@ function selectAction(situation) {
   const noUsefulWorkYet = actions.length === 0;
 
   if (canUseAIForWork) {
+    // Increased LLM Brain control: give AI supervisor active priority over routine gathering when safe
+    const aiPriority = (survivalScore >= 60 && threatReport.level === 'none')
+      ? PRIORITIES.gather + 2
+      : PRIORITIES.idle + 5;
+
     actions.push({
       name: 'ai_supervisor',
-      priority: PRIORITIES.idle + 3,
+      priority: aiPriority,
       maxDuration: 45000,
       execute: async () => {
-        announce('ai_supervisor', 'AI supervisor is choosing a safe autonomous goal.', 45000);
+        announce('ai_supervisor', '🧠 LLM Brain is choosing a strategic autonomous goal.', 45000);
         const result = await _bot.runAIAutonomy({
           survivalScore,
           biomeCategory,
@@ -1345,6 +1468,17 @@ async function handleNightSafety() {
         }
       }
       return;
+    }
+
+    // B0. No bed nearby — craft one if we can (wool resolves from string,
+    // string drops from spiders; recipe: 3 planks + 3 wool)
+    if (!_bot.inventory.items().some(i => i.name.endsWith('_bed'))) {
+      try {
+        const result = await craftBrain.craft(_bot, 'white_bed', 1, { silent: true });
+        if (result?.success) {
+          announce('bed_crafted', '🛏️ Crafted a bed — setting spawn point.', 30000);
+        }
+      } catch {}
     }
 
     // B. Place a bed if we have one (only safe in overworld)
@@ -1765,10 +1899,96 @@ async function handleIdleBehaviors() {
   }
 }
 
+// ─── Multi-Tier Loops (Micro & Strategic) ───────────────────────────────────
+
+const caveFinder = require('../library/modules/caveFinder');
+
+function microTick() {
+  if (!_running || !_bot || !_bot.entity) return;
+  _telemetry.microTicks++;
+
+  if (typeof _bot.health === 'number') {
+    _trackHealthDelta(_bot.health);
+  }
+
+  // Rapid terrain & hazard scan
+  const currentHazard = caveFinder.classifyTerrainHazard(_bot, _bot.entity.position);
+  if (currentHazard.level === 'extreme' || currentHazard.level === 'fatal') {
+    if (_bot.pathfinder && _bot.pathfinder.isMoving()) {
+      _bot.setControlState('sprint', false);
+      _bot.setControlState('forward', false);
+      log(`⚡ Micro-tick cliff safety override: stopped movement near ${currentHazard.reason} (drop=${currentHazard.dropDistance} blocks)`);
+    }
+  }
+
+  // Instant emergency checks
+  const isDrowning = typeof _bot.oxygenLevel === 'number' && _bot.oxygenLevel < 10;
+  const isInLava = _bot.isInLava || (world.isStandingInFluid && world.isStandingInFluid(_bot, 'lava'));
+
+  if ((isDrowning || isInLava || _telemetry.healthSpikeEmergency) && _state.surviveActive) {
+    if (isLocked() && _lock.priority < PRIORITIES.flee) {
+      log(`⚡ Micro-tick emergency preemption triggered! (HP rate: ${_telemetry.deltaHealthRate} HP/s)`);
+      acquireLock('emergency_micro_response', PRIORITIES.flee, 6000);
+    }
+  }
+
+  if (isLocked()) {
+    isLocked(); // Triggers expiration check
+  }
+}
+
+function scheduleMicroTick() {
+  if (!_running) return;
+  _microTickHandle = setTimeout(() => {
+    try {
+      microTick();
+    } catch (err) {
+      warn(`Micro-tick error: ${err.message}`);
+    }
+    scheduleMicroTick();
+  }, 150);
+}
+
+async function strategicTick() {
+  if (!_running || !_bot) return;
+  _telemetry.strategicTicks++;
+
+  if (_state.surviveActive) {
+    try {
+      const pressure = inventoryManager.getInventoryPressure(_bot);
+      if (pressure.shouldCleanup && !isLocked()) {
+        announce('inv_cleanup', 'Inventory nearly full. Reorganizing items...', 25000);
+        await inventoryManager.cleanupInventory(_bot).catch(() => {});
+      }
+    } catch {}
+
+    if (_state.persistentGoal && Date.now() - _state.persistentSince > 120000) {
+      log(`Persistent goal ${_state.persistentGoal} exceeded 2 min; clearing.`);
+      clearPersistentGoal(_state.persistentGoal);
+    }
+  }
+}
+
+function scheduleStrategicTick() {
+  if (!_running) return;
+  const interval = Math.round(8000 * _telemetry.lagFactor);
+  _strategicTickHandle = setTimeout(async () => {
+    try {
+      await strategicTick();
+    } catch (err) {
+      warn(`Strategic tick error: ${err.message}`);
+    }
+    scheduleStrategicTick();
+  }, interval);
+}
+
+
 // ─── Main Cortex Tick ────────────────────────────────────────────────────────
 
 async function cortexTick() {
   if (!_running || !_bot) return;
+  const tickStart = Date.now();
+  _telemetry.tacticalTicks++;
 
   // Skip if user is actively interacting or LLM is thinking
   const timeSinceInteraction = Date.now() - (_bot.lastUserInteractionTime || 0);
@@ -1842,7 +2062,7 @@ async function cortexTick() {
 
     log(`Tick #${_state.tickCount} | Score: ${situation.survivalScore}/100 [${scoreLabel}] | ` +
         `HP:${situation.health} Food:${situation.food} Threat:${situation.threatReport.level} | ` +
-        `Action: ${action.name} (pri=${action.priority})`);
+        `Action: ${action.name} (pri=${action.priority}) [TPS:${_telemetry.serverTPS}]`);
 
     // 4. Acquire lock and execute
     if (!acquireLock(action.name, action.priority, action.maxDuration)) {
@@ -1871,6 +2091,25 @@ async function cortexTick() {
         }, situation);
       }
     } finally {
+      const tickDuration = Date.now() - tickStart;
+      _telemetry.lastTickDurationMs = tickDuration;
+      _telemetry.maxTickMs = Math.max(_telemetry.maxTickMs, tickDuration);
+      _telemetry.avgTickMs = Math.round(
+        (_telemetry.avgTickMs * Math.min(19, _telemetry.tacticalTicks - 1) + tickDuration) /
+        Math.min(20, _telemetry.tacticalTicks)
+      );
+
+      _telemetry.tickHistory.push({
+        tick: _state.tickCount,
+        timestamp: Date.now(),
+        score: situation.survivalScore,
+        action: action ? action.name : 'none',
+        durationMs: tickDuration,
+        dhdt: _telemetry.deltaHealthRate,
+        tps: _telemetry.serverTPS,
+      });
+      if (_telemetry.tickHistory.length > 20) _telemetry.tickHistory.shift();
+
       if (snapshotBefore) {
         const rlAction = rlEngine.mapCortexActionToRL(action.name);
         const evaluation = await rlCritic.recordExperience(_bot, `cortex_${action.name}`, snapshotBefore, !actionFailed, failureReason);
@@ -1904,14 +2143,23 @@ async function cortexTick() {
 }
 
 // ─── Tick Controller ─────────────────────────────────────────────────────────
-// Dynamically adjusts tick interval based on survival score.
+// Dynamically adjusts tactical tick interval based on survival score & lag factor.
 
 function getTickInterval() {
   const score = _state.lastSurvivalScore;
-  for (const tier of TICK_SPEEDS) {
-    if (score < tier.maxScore) return tier.intervalMs;
+  let baseMs = 2500;
+  if (_telemetry.healthSpikeEmergency || score < 20) {
+    baseMs = 300;
+  } else if (score < 40) {
+    baseMs = 600;
+  } else if (score < 60) {
+    baseMs = 1200;
+  } else if (score < 80) {
+    baseMs = 1800;
+  } else {
+    baseMs = 2500;
   }
-  return 3000;
+  return Math.round(baseMs * _telemetry.lagFactor);
 }
 
 function scheduleNextTick() {
@@ -1934,6 +2182,11 @@ function start(bot, options = {}) {
   _bot = bot;
   _options = options;
   _running = true;
+
+  _physicTickTimes = [];
+  _healthHistory = [];
+  _onPhysicTickListener = () => _onPhysicTick();
+  _bot.on('physicTick', _onPhysicTickListener);
 
   // Reset state
   _state.lastTickAt = Date.now();
@@ -1960,6 +2213,15 @@ function start(bot, options = {}) {
   };
   _state.autonomyBlocks = {};
 
+  _telemetry.microTicks = 0;
+  _telemetry.tacticalTicks = 0;
+  _telemetry.strategicTicks = 0;
+  _telemetry.preemptionCount = 0;
+  _telemetry.avgTickMs = 0;
+  _telemetry.maxTickMs = 0;
+  _telemetry.lastTickDurationMs = 0;
+  _telemetry.tickHistory = [];
+
   // Death snapshot listener
   _state._onDeath = () => {
     log('Bot died. Recording death snapshot.');
@@ -1973,9 +2235,11 @@ function start(bot, options = {}) {
   };
   bot.on('death', _state._onDeath);
 
-  // Start the tick loop cleanly
+  // Start all multi-tier loops
+  scheduleMicroTick();
   scheduleNextTick();
-  log('Cortex started — unified brain loop active.');
+  scheduleStrategicTick();
+  log('Cortex started — multi-tier adaptive tick loop active.');
 }
 
 function stop() {
@@ -1984,9 +2248,21 @@ function stop() {
     clearTimeout(_tickHandle);
     _tickHandle = null;
   }
-  if (_bot && _state._onDeath) {
-    _bot.off('death', _state._onDeath);
+  if (_microTickHandle) {
+    clearTimeout(_microTickHandle);
+    _microTickHandle = null;
   }
+  if (_strategicTickHandle) {
+    clearTimeout(_strategicTickHandle);
+    _strategicTickHandle = null;
+  }
+
+  if (_bot) {
+    if (_state._onDeath) _bot.off('death', _state._onDeath);
+    if (_onPhysicTickListener) _bot.off('physicTick', _onPhysicTickListener);
+  }
+  _onPhysicTickListener = null;
+
   releaseLock();
   _state.surviveActive = false;
   log('Cortex stopped.');
@@ -2019,6 +2295,20 @@ function getStatus() {
     failures: { ..._state.actionFailures },
     autonomyBlocks: { ..._state.autonomyBlocks },
     rlStats: { ..._state.rlStats },
+    telemetry: {
+      serverTPS: _telemetry.serverTPS,
+      lagFactor: _telemetry.lagFactor,
+      microTicks: _telemetry.microTicks,
+      tacticalTicks: _telemetry.tacticalTicks,
+      strategicTicks: _telemetry.strategicTicks,
+      preemptionCount: _telemetry.preemptionCount,
+      avgTickMs: _telemetry.avgTickMs,
+      maxTickMs: _telemetry.maxTickMs,
+      lastTickDurationMs: _telemetry.lastTickDurationMs,
+      deltaHealthRate: _telemetry.deltaHealthRate,
+      healthSpikeEmergency: _telemetry.healthSpikeEmergency,
+      tickHistory: [..._telemetry.tickHistory],
+    },
     aiAutonomy: _bot?.aiAutonomy ? { ..._bot.aiAutonomy } : null,
     biome: biomePlan ? {
       name: biomePlan.name,

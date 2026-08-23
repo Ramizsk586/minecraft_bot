@@ -14,40 +14,91 @@ function resolveItemName(name) {
   const clean = name.trim().toLowerCase().replace(/\s+/g, '_');
   
   const aliases = {
-    // Blocks
+    // Blocks & Stations
     'wood': 'oak_log',
     'log': 'oak_log',
     'logs': 'oak_log',
     'plank': 'oak_planks',
     'planks': 'oak_planks',
+    'wooden_plank': 'oak_planks',
+    'wooden_planks': 'oak_planks',
     'table': 'crafting_table',
     'workbench': 'crafting_table',
+    'work_bench': 'crafting_table',
     'crafting': 'crafting_table',
+    'crafting_table': 'crafting_table',
     'chest': 'chest',
     'furnace': 'furnace',
+    'smoker': 'smoker',
+    'blast_furnace': 'blast_furnace',
     'cobble': 'cobblestone',
     'stone': 'stone',
     'dirt': 'dirt',
     'grass': 'grass_block',
     'sand': 'sand',
     'wool': 'white_wool',
-    
-    // Tools
+    'white_wool': 'white_wool',
+    'bed': 'red_bed',
+    'red_bed': 'red_bed',
+    'white_bed': 'white_bed',
+
+    // Tools & Explicit Tier Aliases
+    'wood_pickaxe': 'wooden_pickaxe',
+    'wood_pick': 'wooden_pickaxe',
+    'wooden_pick': 'wooden_pickaxe',
+    'wood_sword': 'wooden_sword',
+    'wood_axe': 'wooden_axe',
+    'wood_shovel': 'wooden_shovel',
+    'wood_hoe': 'wooden_hoe',
+
+    'stone_pick': 'stone_pickaxe',
+    'stone_pickaxe': 'stone_pickaxe',
+    'stone_sword': 'stone_sword',
+    'stone_axe': 'stone_axe',
+    'stone_shovel': 'stone_shovel',
+
+    'iron_pick': 'iron_pickaxe',
+    'iron_pickaxe': 'iron_pickaxe',
+    'iron_sword': 'iron_sword',
+    'iron_axe': 'iron_axe',
+    'iron_shovel': 'iron_shovel',
+
+    'diamond_pick': 'diamond_pickaxe',
+    'diamond_pickaxe': 'diamond_pickaxe',
+    'diamond_sword': 'diamond_sword',
+    'diamond_axe': 'diamond_axe',
+
+    'stick': 'stick',
+    'sticks': 'stick',
+    'torch': 'torch',
+    'torches': 'torch',
+    'shield': 'shield',
+    'bucket': 'bucket',
+
     'sword': 'iron_sword',
     'pickaxe': 'iron_pickaxe',
     'axe': 'iron_axe',
     'shovel': 'iron_shovel',
     'hoe': 'iron_hoe',
-    
+
+    // Armor Aliases
+    'helmet': 'iron_helmet',
+    'chestplate': 'iron_chestplate',
+    'leggings': 'iron_leggings',
+    'boots': 'iron_boots',
+
     // Items / Materials
     'coal': 'coal',
+    'charcoal': 'charcoal',
     'iron': 'iron_ingot',
+    'iron_ingot': 'iron_ingot',
     'gold': 'gold_ingot',
+    'gold_ingot': 'gold_ingot',
     'diamond': 'diamond',
     'diamonds': 'diamond',
     'raw_iron': 'raw_iron',
     'raw_gold': 'raw_gold',
-    
+
     // Foods
     'beef': 'cooked_beef',
     'steak': 'cooked_beef',
