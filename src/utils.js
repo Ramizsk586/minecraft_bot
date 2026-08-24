@@ -1,15 +1,87 @@
 // ─── Shared Utilities ─────────────────────────────────────────────────────────
 
+const mcProtocol = require('minecraft-protocol');
+const minecraftData = require('minecraft-data');
 const miningRules = require('./brain/miningRules');
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function isSupportedMinecraftVersion(ver) {
+  if (!ver || typeof ver !== 'string') return false;
+  try {
+    return !!minecraftData(ver);
+  } catch {
+    return false;
+  }
+}
+
+function autoDetectVersion(host, port, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) {
+        done = true;
+        resolve(null);
+      }
+    }, timeoutMs);
+
+    mcProtocol.ping({ host: host || 'localhost', port: port || 25565, version: '1.20.1' }, (err, response) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+
+      if (err || !response || !response.version) {
+        return resolve(null);
+      }
+
+      const protocolVersion = response.version.protocol;
+      if (protocolVersion != null) {
+        const matchingList = minecraftData.postNettyVersionsByProtocolVersion?.pc?.[protocolVersion];
+        if (matchingList && matchingList.length > 0) {
+          for (const item of matchingList) {
+            if (isSupportedMinecraftVersion(item.minecraftVersion)) {
+              return resolve(item.minecraftVersion);
+            }
+          }
+        }
+      }
+
+      const name = response.version.name || '';
+      const matches = name.match(/((\d+\.)+\d+)/g);
+      if (matches) {
+        for (const ver of matches) {
+          if (isSupportedMinecraftVersion(ver)) {
+            return resolve(ver);
+          }
+        }
+      }
+
+      resolve(null);
+    });
+  });
+}
+
+async function resolveMinecraftVersion(host, port, userVersion) {
+  const value = (userVersion || '').trim();
+  if (value && value.toLowerCase() !== 'auto' && isSupportedMinecraftVersion(value)) {
+    return value;
+  }
+
+  const detected = await autoDetectVersion(host, port);
+  if (detected && isSupportedMinecraftVersion(detected)) {
+    return detected;
+  }
+
+  return '1.20.1';
+}
+
 function normalizeMinecraftVersion(version) {
   const value = (version || '').trim();
   if (!value || value.toLowerCase() === 'auto') return false;
-  return value;
+  if (isSupportedMinecraftVersion(value)) return value;
+  return false;
 }
 
 function extractJson(raw) {
@@ -379,6 +451,9 @@ async function collectDrops(bot, goals, waitMs = 600, options = {}) {
 
 module.exports = {
   sleep,
+  isSupportedMinecraftVersion,
+  autoDetectVersion,
+  resolveMinecraftVersion,
   normalizeMinecraftVersion,
   extractJson,
   compactChatMessage,

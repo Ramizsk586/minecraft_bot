@@ -4,15 +4,89 @@
 // relays bot↔bot messages Mindserver-style.
 
 const { fork } = require('child_process');
+const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '../..');
+const AGENTS_FILE = path.join(ROOT, 'memory_db', 'agents.json');
 const agents = new Map(); // name -> { proc, socket, meta }
+const agentConfigs = new Map(); // name -> { provider, apiBase, model, apiKey, persona }
 let nextAgentId = 1;
 let boundIo = null;
 let hubToken = null;
 
 const NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
+
+function saveAgentsToDisk() {
+  try {
+    const list = [...agents.entries()].map(([name, a]) => ({
+      name,
+      agentId: a.meta?.agentId || 1,
+      config: agentConfigs.get(name) || {}
+    }));
+    fs.mkdirSync(path.dirname(AGENTS_FILE), { recursive: true });
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify(list, null, 2), 'utf8');
+  } catch (err) {
+    console.error('[Hub] Failed to save agents.json:', err.message);
+  }
+}
+
+function loadAgentsFromDisk() {
+  try {
+    if (!fs.existsSync(AGENTS_FILE)) return;
+    const raw = fs.readFileSync(AGENTS_FILE, 'utf8');
+    const list = JSON.parse(raw);
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        if (!item.name || !NAME_PATTERN.test(item.name)) continue;
+        const agentId = Number.isInteger(item.agentId) ? item.agentId : nextAgentId++;
+        if (agentId >= nextAgentId) nextAgentId = agentId + 1;
+
+        if (item.config && typeof item.config === 'object') {
+          agentConfigs.set(item.name, item.config);
+        }
+
+        if (!agents.has(item.name)) {
+          agents.set(item.name, {
+            proc: null,
+            socket: null,
+            meta: { agentId, startedAt: null }
+          });
+        }
+      }
+      console.log(`[Hub] Loaded ${agents.size} saved agent(s) from ${AGENTS_FILE}`);
+    }
+  } catch (err) {
+    console.error('[Hub] Failed to load agents.json:', err.message);
+  }
+}
+
+loadAgentsFromDisk();
+
+function updateAgentConfig(name, config = {}) {
+  if (!name || !NAME_PATTERN.test(name)) return {};
+  const current = agentConfigs.get(name) || {};
+  const updated = { ...current, ...config };
+  agentConfigs.set(name, updated);
+
+  if (!agents.has(name)) {
+    const existingIds = [...agents.values()].map(a => a.meta?.agentId || 0);
+    const agentId = existingIds.length > 0 ? Math.max(...existingIds) + 1 : nextAgentId++;
+    agents.set(name, {
+      proc: null,
+      socket: null,
+      meta: { agentId, startedAt: null }
+    });
+  }
+
+  saveAgentsToDisk();
+  broadcastList();
+  return updated;
+}
+
+function getAgentConfig(name) {
+  return agentConfigs.get(name) || {};
+}
 
 function serialize() {
   return [...agents.entries()].map(([name, a]) => ({
@@ -21,6 +95,7 @@ function serialize() {
     online: !!a.socket,
     agentId: a.meta.agentId,
     startedAt: a.meta.startedAt,
+    config: agentConfigs.get(name) || {},
     status: a.status || {
       health: null,
       food: null,
@@ -55,7 +130,10 @@ function startAgent(name, options = {}) {
   }
 
   const port = options.port || parseInt(process.env.DASHBOARD_PORT, 10) || 3000;
-  const agentId = options.agentId !== undefined ? options.agentId : nextAgentId++;
+  const existing = agents.get(name);
+  const agentId = options.agentId !== undefined ? options.agentId : (existing?.meta?.agentId || nextAgentId++);
+
+  const cfg = updateAgentConfig(name, options);
 
   const env = {
     ...process.env,
@@ -69,6 +147,12 @@ function startAgent(name, options = {}) {
     DASHBOARD_TOKEN: hubToken || process.env.DASHBOARD_TOKEN || '',
     DASHBOARD_PORT: String(port),
   };
+  if (cfg.provider) env.MODEL_PROVIDER = cfg.provider;
+  if (cfg.apiBase) env.LLM_BASE_URL = cfg.apiBase;
+  if (cfg.model) env.VISION_MODEL = cfg.model;
+  if (cfg.apiKey) env.MODEL_KEY = cfg.apiKey;
+  if (cfg.persona) env.PERSONA = cfg.persona;
+
   if (options.taskJson) env.MC_TASK = options.taskJson;
   else delete env.MC_TASK;
 
@@ -92,6 +176,7 @@ function startAgent(name, options = {}) {
 
   agents.set(name, { proc, socket: null, meta: { agentId, startedAt: Date.now() } });
   logFor(name, `spawned (agentId=${agentId})`);
+  saveAgentsToDisk();
   broadcastList();
   return { ok: true, name, agentId };
 }
@@ -127,6 +212,8 @@ function deleteAgent(name) {
     stopAgent(name);
   }
   agents.delete(name);
+  agentConfigs.delete(name);
+  saveAgentsToDisk();
   broadcastList();
   return { ok: true, name };
 }
@@ -134,8 +221,9 @@ function deleteAgent(name) {
 function restartAgent(name) {
   const entry = agents.get(name);
   const agentId = entry?.meta?.agentId;
+  const cfg = agentConfigs.get(name) || {};
   stopAgent(name);
-  setTimeout(() => startAgent(name, { agentId }), 1500);
+  setTimeout(() => startAgent(name, { agentId, ...cfg }), 1500);
   return { ok: true, name, restarting: true };
 }
 
@@ -225,5 +313,7 @@ module.exports = {
   deleteAgent,
   restartAgent,
   sendToBot,
+  updateAgentConfig,
+  getAgentConfig,
   list: serialize,
 };

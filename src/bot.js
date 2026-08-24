@@ -8,7 +8,7 @@ const armorManager = require('mineflayer-armor-manager');
 const { plugin: toolPlugin } = require('mineflayer-tool');
 const autoEat = require('mineflayer-auto-eat');
 
-const { normalizeMinecraftVersion, extractJson, sleep, installCompactChat } = require('./utils');
+const { normalizeMinecraftVersion, resolveMinecraftVersion, extractJson, sleep, installCompactChat } = require('./utils');
 const { getWorldState } = require('./worldState');
 const { createExecutor } = require('./actions/index');
 const brain = require('./brain/index');
@@ -253,7 +253,7 @@ function scheduleReconnect(reason = 'disconnect', delayMs = 5000) {
 
 // ─── Create Bot ───────────────────────────────────────────────────────────────
 
-function createBot() {
+async function createBot() {
   if (botConnecting) {
     return;
   }
@@ -265,6 +265,16 @@ function createBot() {
     botConnectionState: 'connecting',
     canStartBot: false
   });
+
+  try {
+    const targetVer = await resolveMinecraftVersion(config.host, config.port, process.env.MC_VERSION);
+    config.version = targetVer;
+    console.log(`[AutoVersion] Target server version resolved to: ${config.version} (${config.host}:${config.port})`);
+  } catch (err) {
+    console.error('[AutoVersion] Error detecting server version, defaulting to 1.20.1:', err.message);
+    config.version = '1.20.1';
+  }
+
   bot = mineflayer.createBot({
     host: config.host,
     port: config.port,
@@ -544,6 +554,7 @@ async function startBotFromDashboard() {
 async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   const nextHost = String(payload.host || '').trim() || 'localhost';
   const nextPort = String(payload.port || '').trim() || '25565';
+  const nextVersion = String(payload.version || payload.MC_VERSION || '').trim() || 'auto';
   const nextOwner = String(payload.owner || '').trim();
   // Username is managed via the Multi Bot tab; preserve the existing name
   // when the settings panel payload doesn't carry one.
@@ -565,6 +576,7 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   const updates = {
     MC_HOST: nextHost,
     MC_PORT: nextPort,
+    MC_VERSION: nextVersion,
     MC_USERNAME: nextUsername,
     OWNER_USERNAME: nextOwner,
     PROVIDER: nextProvider,
@@ -585,6 +597,7 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   // Update in-memory config object
   config.host = nextHost;
   config.port = parseInt(nextPort, 10) || 25565;
+  config.version = nextVersion;
   config.owner = nextOwner;
   config.username = nextUsername;
   config.provider = updates.PROVIDER;

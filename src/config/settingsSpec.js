@@ -38,7 +38,7 @@ function validateSettingsPayload(payload = {}) {
   for (const [rawKey, rawValue] of Object.entries(payload)) {
     // Accept both spec keys ("MC_HOST") and legacy UI names ("host")
     const aliasMap = {
-      host: 'MC_HOST', port: 'MC_PORT', username: 'MC_USERNAME',
+      host: 'MC_HOST', port: 'MC_PORT', username: 'MC_USERNAME', version: 'MC_VERSION',
       owner: 'OWNER_USERNAME', model: 'LLM_MODEL', apiKey: 'MODEL_KEY',
       apiBase: 'LLM_API_BASE', persona: 'PERSONA',
     };

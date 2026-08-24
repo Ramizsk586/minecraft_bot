@@ -18,6 +18,7 @@ let dashboardStatus = {
   currentTask: 'Waiting for you to start the bot.',
   host: process.env.MC_HOST || 'localhost',
   port: parseInt(process.env.MC_PORT, 10) || 25565,
+  version: process.env.MC_VERSION || 'auto',
   owner: process.env.OWNER_USERNAME || 'N/A',
   persona: process.env.PERSONA || 'No custom persona set.',
   provider: process.env.PROVIDER || 'openrouter',
@@ -123,6 +124,7 @@ function getBotState() {
     inventory: items,
     host: botInstance._config ? botInstance._config.host : (process.env.MC_HOST || 'localhost'),
     port: botInstance._config ? botInstance._config.port : (parseInt(process.env.MC_PORT, 10) || 25565),
+    version: botInstance._config ? (botInstance._config.version || 'auto') : (process.env.MC_VERSION || 'auto'),
     owner: botInstance._config ? botInstance._config.owner : (process.env.OWNER_USERNAME || 'N/A'),
     persona: process.env.PERSONA || 'No custom persona set.',
     provider: dashboardStatus.provider,
@@ -307,6 +309,7 @@ function startDashboardServer(port = 3000) {
 
   app.use(express.static(path.join(__dirname, '../../public')));
   app.use('/assets', express.static(path.join(__dirname, '../../assets')));
+  app.use('/asset', express.static(path.join(__dirname, '../../asset')));
   app.use(express.json());
 
   // Serve Minecraft Block Textures from B:\IMG & local assets
@@ -739,6 +742,14 @@ DO NOT include markdown formatting or code blocks or conversational prefixes. Ou
     socket.on('restart-agent', ({ name } = {}) => {
       const result = hubManager.restartAgent(String(name || '').trim());
       if (!result.ok) pushLog('error', `[Agents] ${result.error}`);
+    });
+
+    socket.on('save-agent-settings', (payload = {}) => {
+      const name = String(payload.name || '').trim();
+      if (name) {
+        hubManager.updateAgentConfig(name, payload);
+        pushLog('info', `[Agents] Saved settings for bot "${name}".`);
+      }
     });
 
     socket.on('delete-agent', ({ name } = {}) => {
