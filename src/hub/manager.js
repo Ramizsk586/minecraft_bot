@@ -27,7 +27,8 @@ function serialize() {
       inGame: false,
       position: { x: 0, y: 0, z: 0 },
       currentTask: 'Idle',
-      inventory: []
+      inventory: [],
+      viewerPort: 3001 + (a.meta?.agentId || 0)
     }
   }));
 }
@@ -60,6 +61,7 @@ function startAgent(name, options = {}) {
     ...process.env,
     AGENT_NAME: name,
     AGENT_ID: String(agentId),
+    VIEWER_PORT: String(3001 + agentId),
     MC_USERNAME: name,
     MC_AUTO_START: 'true',
     JOIN_HUB: 'true',
@@ -181,14 +183,20 @@ function bind({ io, token }) {
     broadcastList();
 
     socket.on('agent-status', (statusData) => {
-      if (entry) {
+      if (entry && statusData && typeof statusData === 'object') {
+        const posX = Number(statusData.position?.x) || 0;
+        const posY = Number(statusData.position?.y) || 0;
+        const posZ = Number(statusData.position?.z) || 0;
+        const items = Array.isArray(statusData.inventory) ? statusData.inventory.slice(0, 45) : [];
+
         entry.status = {
-          health: statusData.health ?? null,
-          food: statusData.food ?? null,
+          health: typeof statusData.health === 'number' ? Math.max(0, Math.min(20, statusData.health)) : null,
+          food: typeof statusData.food === 'number' ? Math.max(0, Math.min(20, statusData.food)) : null,
           inGame: !!statusData.inGame,
-          position: statusData.position || { x: 0, y: 0, z: 0 },
-          currentTask: statusData.currentTask || 'Idle',
-          inventory: statusData.inventory || []
+          position: { x: Math.round(posX), y: Math.round(posY), z: Math.round(posZ) },
+          currentTask: String(statusData.currentTask || 'Idle').slice(0, 200),
+          inventory: items,
+          viewerPort: typeof statusData.viewerPort === 'number' ? statusData.viewerPort : (3001 + (entry.meta?.agentId || 0))
         };
         broadcastList();
       }

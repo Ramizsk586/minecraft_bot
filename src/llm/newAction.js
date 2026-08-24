@@ -24,7 +24,7 @@ const BANNED_PATTERNS = [
   /\bglobal\b/,
   /\beval\s*\(/,
   /\bnew\s+Function\b/,
-  /\bFunction\s*\(\s*['"`]/,
+  /\bFunction\s*\(/,
   /\bfetch\s*\(/,
   /\bXMLHttpRequest\b/,
   /\bWebSocket\b/,
@@ -34,7 +34,14 @@ const BANNED_PATTERNS = [
   /\bsetInterval\s*\(/,
   /\bsetImmediate\s*\(/,
   /__proto__/,
-  /\bconstructor\s*\[/,
+  /\bconstructor\b/,
+  /\bReflect\b/,
+  /\bProxy\b/,
+  /\bObject\.getPrototypeOf\b/,
+  /\bObject\.setPrototypeOf\b/,
+  /\bObject\.defineProperty\b/,
+  /\b__defineGetter__\b/,
+  /\b__defineSetter__\b/,
 ];
 
 function stripFences(code) {

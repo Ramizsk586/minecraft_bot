@@ -102,7 +102,8 @@ function connectToHub(bot) {
       food: bot.food ?? null,
       position: pos,
       currentTask: bot._currentTask || 'Idle',
-      inventory
+      inventory,
+      viewerPort: bot._viewerPort || null
     });
   }
 

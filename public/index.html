@@ -448,6 +448,27 @@
             background: #ef4444;
             color: white;
         }
+
+        .bot-selector-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.18s ease;
+            width: 100%;
+        }
+        .bot-selector-item:hover {
+            background: rgba(147, 51, 234, 0.14);
+            border-color: rgba(147, 51, 234, 0.45);
+        }
+        .bot-selector-item.selected {
+            background: rgba(147, 51, 234, 0.2);
+            border-color: var(--accent-purple);
+        }
         .btn:disabled {
             opacity: 0.45;
             cursor: not-allowed;
@@ -926,6 +947,15 @@
                         </span>
                         Terminal Logs
                     </button>
+                    <button class="nav-item" data-tab="preview">
+                        <span class="nav-icon">
+                            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                        </span>
+                        Preview
+                    </button>
                     <button class="nav-item" data-tab="inventory">
                         <span class="nav-icon">
                             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
@@ -991,7 +1021,10 @@
             <section id="tab-dashboard" class="tab-pane active">
                 <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px;">
                     <h1 class="page-title" id="bot-name-title" style="margin-bottom: 0;">Bot Dashboard</h1>
-                    <div id="home-bot-profiles" class="bot-profile-selector" style="margin-bottom: 0; display: none;"></div>
+                    <button type="button" id="home-switch-bot-btn" class="btn secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; gap: 6px; align-items: center; margin-bottom: 0;">
+                        <span id="home-selected-bot-label">Switch Bot</span>
+                        <span style="background: rgba(255,255,255,0.12); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-family: var(--font-mono); color: var(--text-secondary);">Alt+D</span>
+                    </button>
                 </div>
                 <div class="dashboard-grid">
                     <div class="card">
@@ -1075,6 +1108,30 @@
                     <div class="terminal-input-bar">
                         <input type="text" id="command-input" class="cmd-input" placeholder="Type a chat message or !command..." />
                         <button id="send-cmd-btn" class="btn">Send</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2b. Preview Tab -->
+            <section id="tab-preview" class="tab-pane">
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px;">
+                    <h1 class="page-title" style="margin-bottom: 0;">In-Game Preview</h1>
+                    <button type="button" id="preview-switch-bot-btn" class="btn secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; gap: 6px; align-items: center; margin-bottom: 0;">
+                        <span id="preview-selected-bot-label">Switch Bot</span>
+                        <span style="background: rgba(255,255,255,0.12); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-family: var(--font-mono); color: var(--text-secondary);">Alt+D</span>
+                    </button>
+                </div>
+                <div class="terminal-container">
+                    <div class="terminal-logs" id="preview-viewport" style="padding: 0; display: flex; align-items: center; justify-content: center; background: #040406; border-radius: 6px; overflow: hidden; position: relative;">
+                        <!-- Canvas / Stream Viewport Panel Holder -->
+                        <div id="preview-canvas-holder" style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 24px; text-align: center;">
+                            <svg viewBox="0 0 24 24" width="48" height="48" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 12px; opacity: 0.5;">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Live In-Game Preview Viewport</div>
+                            <div style="font-size: 0.78rem; opacity: 0.7;">Select a bot profile to view real-time world stream</div>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -1229,10 +1286,6 @@
                             <label class="form-label">Owner Username</label>
                             <input type="text" class="form-control" id="settings-owner" value="N/A" />
                         </div>
-                        <div class="form-group">
-                            <label class="form-label">Bot Username</label>
-                            <input type="text" class="form-control" id="settings-username" value="AIBot" />
-                        </div>
                     </div>
 
                     <div class="card">
@@ -1241,6 +1294,7 @@
                             <label class="form-label">Provider</label>
                             <select class="form-control" id="settings-provider">
                                 <option value="openrouter">OpenRouter (Default)</option>
+                                <option value="omnirouter">Omnirouter (Local: 20128)</option>
                                 <option value="openai">OpenAI</option>
                                 <option value="ollama">Ollama (Local)</option>
                                 <option value="lmstudio">LM Studio (Local)</option>
@@ -1408,23 +1462,9 @@
             };
         }
         function updateHomeDashboard() {
-            const homeProfilesContainer = document.getElementById('home-bot-profiles');
-            const allBotNames = [];
-            const mainName = (latestMainBotState && latestMainBotState.username) ? latestMainBotState.username : 'Main Bot';
-            const isMainOnline = latestMainBotState?.botConnectionState === 'online';
-
-            // Only list Main Bot if online or if no spawned agents exist
-            if (isMainOnline || latestAgentsList.length === 0) {
-                allBotNames.push({ name: mainName, online: isMainOnline, isMain: true });
-            }
-
-            for (const ag of latestAgentsList) {
-                allBotNames.push({ name: ag.name, online: ag.online || ag.running, isMain: false });
-            }
-
-            if (allBotNames.length === 0) {
-                allBotNames.push({ name: mainName, online: false, isMain: true });
-            }
+            const homeSwitchBtn = document.getElementById('home-switch-bot-btn');
+            const homeSelectedBotLabel = document.getElementById('home-selected-bot-label');
+            const allBotNames = getAvailableBotList();
 
             if (!selectedHomeBotName || !allBotNames.some(b => b.name === selectedHomeBotName)) {
                 const firstOnline = allBotNames.find(b => b.online);
@@ -1432,25 +1472,13 @@
                 else selectedHomeBotName = allBotNames[0].name;
             }
 
-            // Show option to choose bot when > 1 bot, hide option when only 1 bot exists
-            if (homeProfilesContainer) {
+            // Show popup button when > 1 bot online, hide button when only 1 bot exists
+            if (homeSwitchBtn) {
                 if (allBotNames.length > 1) {
-                    homeProfilesContainer.innerHTML = '<span style="font-size:0.78rem; color:var(--text-secondary); margin-right:4px;">View Bot:</span>';
-                    for (const b of allBotNames) {
-                        const pill = document.createElement('button');
-                        pill.type = 'button';
-                        pill.className = `profile-pill ${b.name === selectedHomeBotName ? 'active' : ''}`;
-                        const dotColor = b.online ? '#2ecc71' : '#7f8c8d';
-                        pill.innerHTML = `<span class="dot" style="background:${dotColor}"></span>${b.name}`;
-                        pill.addEventListener('click', () => {
-                            selectedHomeBotName = b.name;
-                            updateHomeDashboard();
-                        });
-                        homeProfilesContainer.appendChild(pill);
-                    }
-                    homeProfilesContainer.style.display = 'flex';
+                    homeSwitchBtn.style.display = 'inline-flex';
+                    if (homeSelectedBotLabel) homeSelectedBotLabel.innerText = selectedHomeBotName;
                 } else {
-                    homeProfilesContainer.style.display = 'none';
+                    homeSwitchBtn.style.display = 'none';
                 }
             }
 
@@ -1521,10 +1549,57 @@
             }
         }
 
+        let selectedPreviewBotName = null;
+
+        function updatePreviewProfiles() {
+            const previewSwitchBtn = document.getElementById('preview-switch-bot-btn');
+            const previewSelectedBotLabel = document.getElementById('preview-selected-bot-label');
+            const allBotNames = getAvailableBotList();
+
+            if (!selectedPreviewBotName || !allBotNames.some(b => b.name === selectedPreviewBotName)) {
+                const firstOnline = allBotNames.find(b => b.online);
+                if (firstOnline) selectedPreviewBotName = firstOnline.name;
+                else selectedPreviewBotName = allBotNames[0].name;
+            }
+
+            if (previewSwitchBtn) {
+                if (allBotNames.length > 1) {
+                    previewSwitchBtn.style.display = 'inline-flex';
+                    if (previewSelectedBotLabel) previewSelectedBotLabel.innerText = selectedPreviewBotName;
+                } else {
+                    previewSwitchBtn.style.display = 'none';
+                }
+            }
+
+            const activeBot = getBotStateByName(selectedPreviewBotName);
+            const canvasHolder = document.getElementById('preview-canvas-holder');
+            if (canvasHolder) {
+                if (activeBot && activeBot.online) {
+                    const port = activeBot.viewerPort || (activeBot.isMain ? 3001 : 3002);
+                    const streamUrl = `http://${window.location.hostname || 'localhost'}:${port}`;
+                    const currentIframe = canvasHolder.querySelector('iframe');
+                    if (!currentIframe || currentIframe.getAttribute('data-bot') !== activeBot.name) {
+                        canvasHolder.innerHTML = `<iframe data-bot="${activeBot.name}" src="${streamUrl}" style="width:100%; height:100%; min-height:420px; border:none; border-radius:6px; background:#040406;"></iframe>`;
+                    }
+                } else {
+                    canvasHolder.innerHTML = `
+                        <div style="text-align: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 24px;">
+                            <svg viewBox="0 0 24 24" width="48" height="48" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 12px; opacity: 0.5;">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Bot "${selectedPreviewBotName || 'Main Bot'}" Offline</div>
+                            <div style="font-size: 0.78rem; opacity: 0.7;">Start the bot to view real-time 3D world stream</div>
+                        </div>`;
+                }
+            }
+        }
+
         function renderAgents(agents) {
             latestAgentsList = agents || [];
             updateHomeDashboard();
             updateInventoryProfiles();
+            updatePreviewProfiles();
 
             const countLabel = document.getElementById('agents-count-label');
             if (countLabel) {
@@ -1699,6 +1774,107 @@
             });
         }
 
+        // ── Bot Selector Modal Popup & Keyboard Shortcut (Alt+D) ──────────────
+        function openBotSelectorModal() {
+            const modal = document.getElementById('bot-selector-modal');
+            const listEl = document.getElementById('bot-selector-list');
+            if (!modal || !listEl) return;
+
+            const allBotNames = getAvailableBotList();
+            if (allBotNames.length <= 1) {
+                return;
+            }
+
+            listEl.innerHTML = '';
+            const activeTab = getActiveTabName();
+            const currentSelected = activeTab === 'preview' ? selectedPreviewBotName : selectedHomeBotName;
+
+            for (const b of allBotNames) {
+                const isSelected = b.name === currentSelected;
+                const itemBtn = document.createElement('button');
+                itemBtn.type = 'button';
+                itemBtn.className = `bot-selector-item ${isSelected ? 'selected' : ''}`;
+                
+                const dotColor = b.online ? '#2ecc71' : '#7f8c8d';
+                const statusText = b.online ? (b.currentTask || 'Online') : 'Offline';
+
+                itemBtn.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="background:${dotColor}; width: 9px; height: 9px; border-radius: 50%; display: inline-block;"></span>
+                        <div style="text-align: left;">
+                            <div style="font-weight: 600; color: var(--text-primary); font-size: 0.88rem;">${b.name}</div>
+                            <div style="font-size: 0.74rem; color: var(--text-secondary); margin-top: 2px;">${statusText}</div>
+                        </div>
+                    </div>
+                    ${isSelected ? '<span style="color: var(--accent-purple); font-weight: 600; font-size: 0.8rem;">✓ Active</span>' : ''}
+                `;
+
+                itemBtn.addEventListener('click', () => {
+                    selectedHomeBotName = b.name;
+                    selectedPreviewBotName = b.name;
+                    updateHomeDashboard();
+                    updatePreviewProfiles();
+                    closeBotSelectorModal();
+                });
+
+                listEl.appendChild(itemBtn);
+            }
+
+            modal.style.display = 'flex';
+            modal.classList.add('active');
+        }
+
+        function closeBotSelectorModal() {
+            const modal = document.getElementById('bot-selector-modal');
+            if (modal) {
+                modal.style.display = 'none';
+                modal.classList.remove('active');
+            }
+        }
+
+        function toggleBotSelectorModal() {
+            const modal = document.getElementById('bot-selector-modal');
+            if (modal && (modal.style.display === 'flex' || modal.classList.contains('active'))) {
+                closeBotSelectorModal();
+            } else {
+                openBotSelectorModal();
+            }
+        }
+
+        function getActiveTabName() {
+            const activePane = document.querySelector('.tab-pane.active');
+            if (!activePane) return 'dashboard';
+            return activePane.id.replace('tab-', '');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.altKey && (e.key === 'd' || e.key === 'D')) {
+                e.preventDefault();
+                toggleBotSelectorModal();
+            } else if (e.key === 'Escape') {
+                closeBotSelectorModal();
+            }
+        });
+
+        const botSelectorModal = document.getElementById('bot-selector-modal');
+        if (botSelectorModal) {
+            botSelectorModal.addEventListener('click', (e) => {
+                if (e.target === botSelectorModal) closeBotSelectorModal();
+            });
+        }
+        const botSelectorCloseBtn = document.getElementById('bot-selector-close-btn');
+        if (botSelectorCloseBtn) {
+            botSelectorCloseBtn.addEventListener('click', closeBotSelectorModal);
+        }
+        const homeSwitchBtn = document.getElementById('home-switch-bot-btn');
+        if (homeSwitchBtn) {
+            homeSwitchBtn.addEventListener('click', openBotSelectorModal);
+        }
+        const previewSwitchBtn = document.getElementById('preview-switch-bot-btn');
+        if (previewSwitchBtn) {
+            previewSwitchBtn.addEventListener('click', openBotSelectorModal);
+        }
+
         // ─── Profiles & usage display (Phase 7) ─────────────────────────
         (async () => {
             try {
@@ -1813,7 +1989,6 @@
         const settingsHost = document.getElementById('settings-host');
         const settingsPort = document.getElementById('settings-port');
         const settingsOwner = document.getElementById('settings-owner');
-        const settingsUsername = document.getElementById('settings-username');
         const settingsProvider = document.getElementById('settings-provider');
         const settingsApiBase = document.getElementById('settings-api-base');
         const settingsModel = document.getElementById('settings-model');
@@ -1832,6 +2007,7 @@
 
         const providerBases = {
             openrouter: 'https://openrouter.ai/api/v1',
+            omnirouter: 'http://localhost:20128/v1',
             openai: 'https://api.openai.com/v1',
             ollama: 'http://localhost:11434/v1',
             lmstudio: 'http://localhost:1234/v1',
@@ -1850,6 +2026,7 @@
 
         const providerModels = {
             openrouter: 'openai/gpt-4o-mini',
+            omnirouter: 'default',
             openai: 'gpt-4o-mini',
             ollama: 'llama3',
             lmstudio: 'local-model',
@@ -1934,7 +2111,6 @@
             if (state.host && document.activeElement !== settingsHost) settingsHost.value = state.host;
             if (state.port && document.activeElement !== settingsPort) settingsPort.value = state.port;
             if (state.owner && document.activeElement !== settingsOwner) settingsOwner.value = state.owner;
-            if (state.username && document.activeElement !== settingsUsername) settingsUsername.value = state.username;
             if (typeof state.provider === 'string' && document.activeElement !== settingsProvider) settingsProvider.value = state.provider;
             if (typeof state.apiBase === 'string' && document.activeElement !== settingsApiBase) settingsApiBase.value = state.apiBase;
             if (typeof state.model === 'string' && document.activeElement !== settingsModel) settingsModel.value = state.model;
@@ -2283,7 +2459,6 @@
                 host: settingsHost.value.trim(),
                 port: settingsPort.value.trim(),
                 owner: settingsOwner.value.trim(),
-                username: settingsUsername.value.trim(),
                 provider: settingsProvider.value.trim(),
                 apiBase: settingsApiBase ? settingsApiBase.value.trim() : '',
                 model: settingsModel.value.trim(),
@@ -2678,6 +2853,32 @@
             <div class="modal-footer">
                 <button class="btn-action" id="modal-cancel">Cancel</button>
                 <button class="btn-action btn-primary" id="modal-submit">Save Memory</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bot Selector Popup Modal (Alt+D) -->
+    <div class="modal-overlay" id="bot-selector-modal" style="display: none;">
+        <div class="modal-card" style="max-width: 440px; width: 90%; background: #0c0d12; border: 1px solid var(--border-focus); border-radius: 12px; padding: 22px; gap: 16px; box-shadow: 0 16px 40px rgba(0,0,0,0.7); backdrop-filter: blur(12px);">
+            <div style="display: flex; align-items: center; justify-content: space-between;">
+                <div style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; background: rgba(147, 51, 234, 0.15); color: var(--accent-purple); border-radius: 6px;">
+                        <svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="9" />
+                            <rect x="14" y="3" width="7" height="5" />
+                            <rect x="14" y="12" width="7" height="9" />
+                            <rect x="3" y="16" width="7" height="5" />
+                        </svg>
+                    </span>
+                    <span>Select Active Bot</span>
+                </div>
+                <button type="button" id="bot-selector-close-btn" style="background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer; font-size: 0.9rem; border-radius: 6px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;">✕</button>
+            </div>
+            <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: -6px;">
+                Select an online bot to switch live view telemetry or 3D preview stream. <span style="color: var(--accent-purple); font-weight: 600;">(Alt+D)</span>
+            </div>
+            <div id="bot-selector-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto;">
+                <!-- Filled dynamically -->
             </div>
         </div>
     </div>

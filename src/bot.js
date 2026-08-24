@@ -316,11 +316,25 @@ function createBot() {
     console.log(`✅ ${config.username} spawned in the world`);
     reconnectAttempt = 0;
     botConnecting = false;
+
+    // Start 3D Prismarine Browser Viewer
+    const agentIdNum = parseInt(process.env.AGENT_ID || '0', 10);
+    const viewerPort = parseInt(process.env.VIEWER_PORT || String(3001 + agentIdNum), 10);
+    try {
+      const prismarineViewer = require('prismarine-viewer');
+      prismarineViewer.mineflayer(bot, { port: viewerPort, firstPerson: true, viewDistance: 6 });
+      console.log(`🎥 Started Live 3D Prismarine Viewport for ${config.username} on http://localhost:${viewerPort}`);
+      bot._viewerPort = viewerPort;
+    } catch (err) {
+      console.error(`[Viewer] Could not start 3D viewport on port ${viewerPort}:`, err.message);
+    }
+
     refreshDashboardStatus({
       username: bot.username || config.username,
       currentTask: 'Idle',
       botConnectionState: 'online',
-      canStartBot: false
+      canStartBot: false,
+      viewerPort: bot._viewerPort || viewerPort
     });
 
     if (bot.autoEat) {
@@ -531,7 +545,12 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   const nextHost = String(payload.host || '').trim() || 'localhost';
   const nextPort = String(payload.port || '').trim() || '25565';
   const nextOwner = String(payload.owner || '').trim();
-  const nextUsername = String(payload.username || '').trim() || 'AIBot';
+  // Username is managed via the Multi Bot tab; preserve the existing name
+  // when the settings panel payload doesn't carry one.
+  const nextUsername = String(payload.username || '').trim()
+    || process.env.MC_USERNAME
+    || config.username
+    || 'AIBot';
   const nextProvider = String(payload.provider || '').trim() || 'openrouter';
   const nextApiBase = resolveApiBase(nextProvider, payload.apiBase || payload.llmApiBase);
   const nextModel = resolveModel(nextProvider, payload.model);

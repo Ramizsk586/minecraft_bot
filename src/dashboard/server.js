@@ -297,6 +297,14 @@ function startDashboardServer(port = 3000) {
   const hubManager = require('../hub/manager');
   hubManager.bind({ io, token: dashboardToken });
 
+  // Security HTTP Headers
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    next();
+  });
+
   app.use(express.static(path.join(__dirname, '../../public')));
   app.use('/assets', express.static(path.join(__dirname, '../../assets')));
   app.use(express.json());
@@ -312,6 +320,9 @@ function startDashboardServer(port = 3000) {
       const category = req.params.category || 'main';
       let jsonPath = path.join(__dirname, '../../assets/atlas.json');
       if (category && category !== 'atlas.json' && category !== 'main') {
+        if (!/^[a-zA-Z0-9_-]+$/.test(category)) {
+          return res.status(400).json({ error: 'Invalid category format' });
+        }
         jsonPath = path.join(__dirname, `../../assets/${category}/${category}.json`);
       }
       if (fs.existsSync(jsonPath)) {

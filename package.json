@@ -34,6 +34,9 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4"
   },
+  "overrides": {
+    "tar": "^7.4.3"
+  },
   "allowScripts": {
     "canvas@3.2.3": true,
     "canvas@2.11.2": true

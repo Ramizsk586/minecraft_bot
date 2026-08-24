@@ -13,6 +13,12 @@ const PROVIDER_CONFIGS = {
     defaultModel: 'gpt-4o-mini',
     requiresKey: true
   },
+  omnirouter: {
+    name: 'Omnirouter (Local)',
+    defaultBase: 'http://localhost:20128/v1',
+    defaultModel: 'default',
+    requiresKey: true
+  },
   ollama: {
     name: 'Ollama (Local)',
     defaultBase: 'http://localhost:11434/v1',
