@@ -224,6 +224,16 @@ function startDashboardServer(port = 3000) {
   // Body parsing must be registered before any JSON POST routes below
   app.use(express.json());
 
+  // ── Live Game Stream API (YouTube Style Live Stream) ──────────────────────────
+  const gameStreamer = require('./gameStreamer');
+  app.get(['/api/stream/game', '/api/stream/live', '/api/stream/bot/:name'], (req, res) => {
+    gameStreamer.handleStreamRequest(req, res);
+  });
+
+  app.get('/api/stream/status', (req, res) => {
+    res.json(gameStreamer.getStreamStatus());
+  });
+
   // ── Control-plane auth: random per-boot token, delivered same-origin only ──
   const dashboardToken = process.env.DASHBOARD_TOKEN || require('crypto').randomUUID();
 

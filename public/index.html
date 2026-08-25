@@ -1134,17 +1134,34 @@
 
             <!-- 2b. Preview Tab -->
             <section id="tab-preview" class="tab-pane">
-                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px;">
-                    <h1 class="page-title" style="margin-bottom: 0;">In-Game Preview</h1>
-                    <button type="button" id="preview-switch-bot-btn" class="btn secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; gap: 6px; align-items: center; margin-bottom: 0;">
-                        <span id="preview-selected-bot-label">Switch Bot</span>
-                        <span style="background: rgba(255,255,255,0.12); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-family: var(--font-mono); color: var(--text-secondary);">Alt+D</span>
-                    </button>
+                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px;">
+                    <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <h1 class="page-title" style="margin-bottom: 0;">In-Game Preview</h1>
+                        <div style="display: flex; background: rgba(255,255,255,0.05); padding: 3px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.08);">
+                            <button type="button" id="btn-mode-stream" class="btn-toggle-active" onclick="switchPreviewMode('stream')" style="padding: 5px 12px; font-size: 0.8rem; border: none; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 6px; background: var(--accent-purple); color: #fff; font-weight: 600; transition: all 0.2s;">
+                                <span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff4757; box-shadow: 0 0 8px #ff4757;"></span>
+                                <span>🔴 Live Game Stream (YouTube)</span>
+                            </button>
+                            <button type="button" id="btn-mode-3d" onclick="switchPreviewMode('3d')" style="padding: 5px 12px; font-size: 0.8rem; border: none; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s;">
+                                <span>🌐 3D WebGL Render</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span id="stream-status-badge" style="display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 0.75rem; background: rgba(255, 71, 87, 0.15); color: #ff4757; border: 1px solid rgba(255, 71, 87, 0.3); padding: 4px 10px; border-radius: 20px;">
+                            <span style="width: 6px; height: 6px; border-radius: 50%; background: #ff4757;"></span>
+                            LIVE 1080p Stream
+                        </span>
+                        <button type="button" id="preview-switch-bot-btn" class="btn secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; gap: 6px; align-items: center; margin-bottom: 0;">
+                            <span id="preview-selected-bot-label">Switch Bot</span>
+                            <span style="background: rgba(255,255,255,0.12); padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-family: var(--font-mono); color: var(--text-secondary);">Alt+D</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="terminal-container">
                     <div class="terminal-logs" id="preview-viewport" style="padding: 0; display: flex; align-items: center; justify-content: center; background: #040406; border-radius: 6px; overflow: hidden; position: relative;">
                         <!-- Canvas / Stream Viewport Panel Holder -->
-                        <div id="preview-canvas-holder" style="width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 24px; text-align: center;">
+                        <div id="preview-canvas-holder" style="width: 100%; height: 100%; min-height: 480px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 0; text-align: center;">
                             <svg viewBox="0 0 24 24" width="48" height="48" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 12px; opacity: 0.5;">
                                 <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                                 <circle cx="12" cy="12" r="3" />
@@ -1963,6 +1980,41 @@
         }
 
         let selectedPreviewBotName = null;
+        let activePreviewMode = 'stream'; // 'stream' (YouTube Live) or '3d' (Prismarine WebGL)
+
+        function switchPreviewMode(mode) {
+            activePreviewMode = mode;
+            const btnStream = document.getElementById('btn-mode-stream');
+            const btn3d = document.getElementById('btn-mode-3d');
+            const badge = document.getElementById('stream-status-badge');
+
+            if (mode === 'stream') {
+                if (btnStream) {
+                    btnStream.style.background = 'var(--accent-purple)';
+                    btnStream.style.color = '#fff';
+                    btnStream.style.fontWeight = '600';
+                }
+                if (btn3d) {
+                    btn3d.style.background = 'transparent';
+                    btn3d.style.color = 'var(--text-secondary)';
+                    btn3d.style.fontWeight = 'normal';
+                }
+                if (badge) badge.style.display = 'inline-flex';
+            } else {
+                if (btn3d) {
+                    btn3d.style.background = 'var(--accent-purple)';
+                    btn3d.style.color = '#fff';
+                    btn3d.style.fontWeight = '600';
+                }
+                if (btnStream) {
+                    btnStream.style.background = 'transparent';
+                    btnStream.style.color = 'var(--text-secondary)';
+                    btnStream.style.fontWeight = 'normal';
+                }
+                if (badge) badge.style.display = 'none';
+            }
+            updatePreviewProfiles();
+        }
 
         function updatePreviewProfiles() {
             const previewSwitchBtn = document.getElementById('preview-switch-bot-btn');
@@ -1987,23 +2039,33 @@
             const activeBot = getBotStateByName(selectedPreviewBotName);
             const canvasHolder = document.getElementById('preview-canvas-holder');
             if (canvasHolder) {
-                if (activeBot && activeBot.online) {
-                    const port = activeBot.viewerPort || (activeBot.isMain ? 3001 : 3002);
-                    const streamUrl = `http://${window.location.hostname || 'localhost'}:${port}`;
-                    const currentIframe = canvasHolder.querySelector('iframe');
-                    if (!currentIframe || currentIframe.getAttribute('data-bot') !== activeBot.name) {
-                        canvasHolder.innerHTML = `<iframe data-bot="${activeBot.name}" src="${streamUrl}" style="width:100%; height:100%; min-height:420px; border:none; border-radius:6px; background:#040406;"></iframe>`;
+                if (activePreviewMode === 'stream') {
+                    const currentImg = canvasHolder.querySelector('#live-game-img');
+                    if (!currentImg) {
+                        canvasHolder.innerHTML = `
+                            <div id="live-stream-box" style="position: relative; width: 100%; height: 100%; min-height: 480px; display: flex; align-items: center; justify-content: center; background: #000; border-radius: 6px; overflow: hidden;">
+                                <img id="live-game-img" src="/api/stream/game" style="width: 100%; height: 100%; max-height: 78vh; object-fit: contain; border-radius: 6px;" alt="Live Game Stream" />
+                            </div>`;
                     }
                 } else {
-                    canvasHolder.innerHTML = `
-                        <div style="text-align: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 24px;">
-                            <svg viewBox="0 0 24 24" width="48" height="48" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 12px; opacity: 0.5;">
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                            </svg>
-                            <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Bot "${selectedPreviewBotName || 'Main Bot'}" Offline</div>
-                            <div style="font-size: 0.78rem; opacity: 0.7;">Start the bot to view real-time 3D world stream</div>
-                        </div>`;
+                    if (activeBot && activeBot.online) {
+                        const port = activeBot.viewerPort || (activeBot.isMain ? 3001 : 3002);
+                        const streamUrl = `http://${window.location.hostname || 'localhost'}:${port}`;
+                        const currentIframe = canvasHolder.querySelector('iframe');
+                        if (!currentIframe || currentIframe.getAttribute('data-bot') !== activeBot.name) {
+                            canvasHolder.innerHTML = `<iframe data-bot="${activeBot.name}" src="${streamUrl}" style="width:100%; height:100%; min-height:480px; border:none; border-radius:6px; background:#040406;"></iframe>`;
+                        }
+                    } else {
+                        canvasHolder.innerHTML = `
+                            <div style="text-align: center; color: var(--text-secondary); font-family: var(--font-mono); font-size: 0.85rem; padding: 24px;">
+                                <svg viewBox="0 0 24 24" width="48" height="48" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 12px; opacity: 0.5;">
+                                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                </svg>
+                                <div style="font-size: 0.95rem; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">Bot "${selectedPreviewBotName || 'Main Bot'}" Offline</div>
+                                <div style="font-size: 0.78rem; opacity: 0.7;">Start the bot to view real-time 3D world stream</div>
+                            </div>`;
+                    }
                 }
             }
         }

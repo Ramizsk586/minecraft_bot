@@ -31,8 +31,9 @@ const ACTION_SPECS = {
   build_house: { group: 'BUILDING', summary: 'build a full JSON blueprint structure (auto-gathers materials)', params: [['blueprint', 'enum:home|farm|animal_pen|cooking_shack|storage_hut|watch_tower|ironfarm'], ['x', 'num'], ['y', 'num'], ['z', 'num'], ['facing', 'enum:north|south|east|west']] },
 
   // MINING & WOOD
-  mine:        { group: 'MINING', summary: 'mine blocks of a type (tool-gated, auto tool swap)', params: [['block', 'block'], ['count', 'num']], defaults: { count: 1 } },
-  strip_mine:  { group: 'MINING', summary: 'dig a tunnel in a direction at a y-level', params: [['direction', 'enum:north|south|east|west'], ['length', 'num'], ['y', 'num']] },
+  mine:          { group: 'MINING', summary: 'mine blocks of a type (auto tool swap & high-reach scaffolding for high blocks)', params: [['block', 'block'], ['count', 'num']], defaults: { count: 1 } },
+  scaffold_mine: { group: 'MINING', summary: 'mine high/elevated blocks by finding high ground or placing temporary scaffold blocks underfoot & cleaning up afterwards', params: [['block', 'block'], ['count', 'num']], defaults: { count: 1 } },
+  strip_mine:    { group: 'MINING', summary: 'dig a tunnel in a direction at a y-level', params: [['direction', 'enum:north|south|east|west'], ['length', 'num'], ['y', 'num']] },
   chop_tree:   { group: 'MINING', summary: 'chop the nearest tree', params: [] },
   gather_wood: { group: 'MINING', summary: 'collect logs from trees (with replanting)', params: [['count', 'num'], ['replant', 'bool']], defaults: { count: 1, replant: true } },
 

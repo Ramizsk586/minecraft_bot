@@ -75,9 +75,17 @@ function makeItem(itemName, count = 1) {
   return data.makeItem(itemName, count);
 }
 
+/**
+ * Intelligently mine high/out-of-reach blocks using high ground positioning or temporary scaffolding.
+ */
+async function scaffoldMine(bot, blockName, count = 1) {
+  return await bot.executeAction({ action: 'mine', block: blockName, count });
+}
+
 module.exports = {
   gatherLogs,
   mineBlock,
+  scaffoldMine,
   craftItem,
   eatFood,
   huntDrop,

@@ -14,6 +14,12 @@ const SKILL_HANDLERS = {
     await skills.mineBlock(bot, blockName, params.count || 8);
     return true;
   },
+  scaffoldMine: async (bot, params) => {
+    const blockName = resolveItemName(params.blockName || params.block || '');
+    if (!blockName) return false;
+    await skills.scaffoldMine(bot, blockName, params.count || 1);
+    return true;
+  },
   craftItem: async (bot, params) => {
     const itemName = resolveItemName(params.itemName || params.item || '');
     if (!itemName) return false;

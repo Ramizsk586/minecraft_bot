@@ -6,7 +6,6 @@ const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 const { plugin: pvp } = require('mineflayer-pvp');
 const armorManager = require('mineflayer-armor-manager');
 const { plugin: toolPlugin } = require('mineflayer-tool');
-const autoEat = require('mineflayer-auto-eat');
 
 const { normalizeMinecraftVersion, resolveMinecraftVersion, extractJson, sleep, installCompactChat } = require('./utils');
 const { getWorldState } = require('./worldState');
@@ -314,7 +313,6 @@ async function createBot() {
   bot.loadPlugin(pvp);
   bot.loadPlugin(armorManager);
   bot.loadPlugin(toolPlugin);
-  bot.loadPlugin(autoEat);
 
   bot._config = config;
   updateBotInstance(bot);
@@ -387,17 +385,6 @@ async function createBot() {
       canStartBot: false,
       viewerPort: bot._viewerPort || viewerPort
     });
-
-    if (bot.autoEat) {
-      bot.autoEat.options = {
-        priority: 'saturation',
-        startAt: 14,
-        bannedFood: ['rotten_flesh', 'spider_eye', 'pufferfish', 'poisonous_potato'],
-        eatingTimeout: 3000,
-        ignoreInventoryCheck: false,
-        checkOnParticles: true
-      };
-    }
 
     const defaultMove = new Movements(bot);
     defaultMove.canSwim = true;
@@ -528,7 +515,37 @@ async function createBot() {
       return;
     }
 
-    const command = message.slice(1).trim();
+    const rawText = message.slice(1).trim();
+    if (!rawText) return;
+
+    const parts = rawText.split(/\s+/);
+    const firstWord = parts[0];
+    const myName = (bot.username || config.username || process.env.AGENT_NAME || '').toLowerCase();
+
+    let otherAgentNames = [];
+    try {
+      const hubManager = require('./hub/manager');
+      otherAgentNames = hubManager.list().map(a => (a.name || '').toLowerCase());
+    } catch {}
+
+    let command = '';
+
+    if (firstWord.toLowerCase() === myName) {
+      // Explicitly targeted at THIS bot: "! Zara mine 10 iron_ore" or "!Zara mine 10 iron_ore"
+      command = parts.slice(1).join(' ').trim();
+    } else if (firstWord.toLowerCase() === 'all' || firstWord.toLowerCase() === '*') {
+      // Broadcast command for all bots: "!all stop" or "! all stop"
+      command = parts.slice(1).join(' ').trim();
+    } else if (otherAgentNames.length > 0 && otherAgentNames.includes(firstWord.toLowerCase())) {
+      // Explicitly targeted at another bot (e.g. "! Alex mine stone" received by Zara) — skip!
+      return;
+    } else {
+      // Untargeted command (e.g. "!stop", "!help", "!mine 10 iron_ore")
+      command = rawText;
+    }
+
+    if (!command) return;
+
     await handleCommand(username, command);
   });
 
@@ -795,7 +812,7 @@ const responseSchema = {
         enum: [
           "chat", "goto", "attack", "follow", "stop", "craft", "equip", "eat", "collect",
           "place", "build", "fill", "house_plan", "build_house",
-          "mine", "strip_mine", "chop_tree", "gather_wood",
+          "mine", "scaffold_mine", "strip_mine", "chop_tree", "gather_wood",
           "deposit", "deposit_all", "withdraw", "inventory_list", "sort_inventory",
           "create_farm", "plant", "harvest", "farm_cycle", "bonemeal", "farm_status",
           "hunt", "hunt_status", "breed",
@@ -844,7 +861,7 @@ const responseSchema = {
               enum: [
                 "chat", "goto", "attack", "follow", "stop", "craft", "equip", "eat", "collect",
                 "place", "build", "fill", "house_plan", "build_house",
-                "mine", "strip_mine", "chop_tree", "gather_wood",
+                "mine", "scaffold_mine", "strip_mine", "chop_tree", "gather_wood",
                 "deposit", "deposit_all", "withdraw", "inventory_list", "sort_inventory",
                 "create_farm", "plant", "harvest", "farm_cycle", "bonemeal", "farm_status",
                 "hunt", "hunt_status", "breed",

@@ -458,6 +458,14 @@ async function eat(bot, options = {}) {
   const { silent = false, force = false, threatLevel = 'none', preferCooking = false, itemName = null } = options;
   const foodBefore = bot.food;
 
+  // Right after spawn the server hasn't reported health/food yet, so bot.food may
+  // be undefined. Treating it as 0 used to make the bot "eat" while already full —
+  // that's the spawn-eating bug. Refuse until status is actually known.
+  if (!Number.isFinite(bot.food)) {
+    if (!silent) bot.chat("I don't know my hunger yet — waiting for server status.");
+    return { ate: false, item: null, foodBefore, foodAfter: foodBefore, reason: 'status_unknown' };
+  }
+
   if (bot._eatInFlight) {
     try {
       return await bot._eatInFlight;
@@ -469,12 +477,12 @@ async function eat(bot, options = {}) {
   // Don't eat if full (unless forced)
   if (foodBefore >= 20 && !force) {
     if (!silent) bot.chat('Already full! (20/20)');
-    return { ate: false, item: null, foodBefore, foodAfter: foodBefore };
+    return { ate: false, item: null, foodBefore, foodAfter: foodBefore, reason: 'already_full' };
   }
 
   // Don't eat if hunger is fine and not forced
   if (foodBefore > 17 && !force) {
-    return { ate: false, item: null, foodBefore, foodAfter: foodBefore };
+    return { ate: false, item: null, foodBefore, foodAfter: foodBefore, reason: 'not_hungry' };
   }
 
   const attempt = (async () => {

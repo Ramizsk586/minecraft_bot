@@ -358,67 +358,13 @@ async function tryHandle(bot, command, username = null) {
     return true;
   }
 
-  // ── Farming commands (instant, no LLM needed) ─────────────────────────────
+  // Work tasks (mining, block breaking, wood chopping, crafting, farming, hunting)
+  // are delegated to the LLM Brain so the LLM makes the decision and controls the bot.
+  // Informational reports, quick chat responses, bed positions, and status reports remain instant.
 
   for (const pattern of FARM_STATUS_PATTERNS) {
     if (!pattern.test(trimmed)) continue;
     return await handleFarmStatusCommand(bot);
-  }
-
-  for (const pattern of CREATE_FARM_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    return await handleCreateFarmCommand(bot);
-  }
-
-  for (const pattern of FARM_CYCLE_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    return await handleFarmCycleCommand(bot);
-  }
-
-  for (const pattern of HARVEST_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleHarvestCommand(bot, match[1] || null);
-  }
-
-  for (const pattern of PLANT_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handlePlantCommand(bot, match[1] || null);
-  }
-
-  for (const pattern of BONEMEAL_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleBonemealCommand(bot, match[1] || null);
-  }
-
-  // ── Hunting commands (instant, no LLM needed) ─────────────────────────────
-
-  for (const pattern of HUNT_REPORT_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    const lines = huntBrain.huntReport(bot);
-    for (const line of lines) bot.chat(line);
-    return true;
-  }
-
-  for (const pattern of HUNT_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleHuntCommand(bot, match[2] || null, parseInt(match[1], 10) || 1);
-  }
-
-  // ── Breeding / fishing / home commands (instant, no LLM needed) ───────────
-
-  for (const pattern of BREED_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleBreedCommand(bot, match[1] || null);
-  }
-
-  for (const pattern of FISH_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    return await handleFishCommand(bot, parseInt(trimmed.match(/\d+/)?.[0], 10) || 3);
   }
 
   for (const pattern of HOME_SET_PATTERNS) {
@@ -468,64 +414,6 @@ async function tryHandle(bot, command, username = null) {
   }
 
 
-  for (const pattern of GEAR_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    await craftBrain.gearUp(bot);
-    return true;
-  }
-
-  for (const pattern of PLANKS_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      return await handleCraftPlanks(bot);
-    }
-  }
-
-  for (const pattern of STICKS_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      return await handleCraftSticks(bot);
-    }
-  }
-
-  for (const pattern of CRAFT_SPECIAL_PATTERNS) {
-    if (!pattern.test(trimmed)) continue;
-    const lines = craftBrain.craftReport(bot);
-    for (const line of lines) bot.chat(line);
-    return true;
-  }
-
-  for (const pattern of CRAFT_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    const count = parseInt(match[1]) || 1;
-    let itemName = (match[2] || '').trim();
-    if (!itemName && match[2]) itemName = match[2];
-    if (itemName) {
-      return await handleCraft(bot, itemName, count);
-    }
-  }
-
-  for (const pattern of ATTACK_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    const targetName = match[1];
-    if (targetName) {
-      return await attackSpecific(bot, targetName);
-    }
-    return await attackNearest(bot);
-  }
-
-  for (const pattern of MINE_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleMineCommand(bot, trimmed, match[1] || null);
-  }
-
-  for (const pattern of COLLECT_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleCollectCommand(bot, username, match[1] || null);
-  }
-
   for (const pattern of FOLLOW_PATTERNS) {
     if (!pattern.test(trimmed)) continue;
     return await handleFollowPlayer(bot, username);
@@ -540,12 +428,6 @@ async function tryHandle(bot, command, username = null) {
     const match = trimmed.match(pattern);
     if (!match) continue;
     return await handleMobDropInfo(bot, match[1] || match[2] || '');
-  }
-
-  for (const pattern of HUNT_DROP_PATTERNS) {
-    const match = trimmed.match(pattern);
-    if (!match) continue;
-    return await handleHuntDropCommand(bot, username, match[2] || match[3] || match[1] || '', parseInt(match[1], 10) || 1);
   }
 
   for (const pattern of COMBAT_REPORT_PATTERNS) {

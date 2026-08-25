@@ -2,6 +2,7 @@
 
 const { Vec3 } = require('vec3');
 const { sleep, findBestTool, collectDrops, getSafeMiningCheck, digSafely } = require('../utils');
+const { smartDigHighBlock } = require('./high_reach');
 const miningRules = require('../brain/miningRules');
 const craftBrain = require('../brain/craft');
 
@@ -100,10 +101,15 @@ async function holdDigBlock(bot, goals, block) {
   if (!block) return false;
 
   const reachable = await moveIntoDigRange(bot, goals, block);
-  if (!reachable) return false;
-
   const freshBlock = bot.blockAt(block.position);
   if (!freshBlock || freshBlock.name === 'air') return false;
+
+  if (!reachable) {
+    // Block is too high or out of direct reach — use intelligent high reach & scaffolding!
+    const res = await smartDigHighBlock(bot, freshBlock, { requireDrops: true });
+    return res.success;
+  }
+
   const tool = findBestTool(bot, freshBlock.name);
   const check = getSafeMiningCheck(bot, freshBlock.name, tool, { requireDrops: true });
   if (!check.canMine || !check.willDrop) {
@@ -724,10 +730,11 @@ function register(bot, goals) {
 
   // ── Return action handlers ──────────────────────────────────────────────
   return {
-    mine:       async (action) => mine(action),
-    strip_mine: async (action) => stripMine(action),
-    chop_tree:  async (action) => chopTree(action),
-    gather_wood: async (action) => gatherWood(action),
+    mine:          async (action) => mine(action),
+    scaffold_mine: async (action) => mine(action),
+    strip_mine:    async (action) => stripMine(action),
+    chop_tree:     async (action) => chopTree(action),
+    gather_wood:   async (action) => gatherWood(action),
   };
 }
 

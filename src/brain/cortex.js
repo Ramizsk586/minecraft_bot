@@ -17,6 +17,7 @@ const rlCritic = require('./rlCritic');
 // ─── Brain Dependencies ──────────────────────────────────────────────────────
 
 const eatBrain       = require('./eat');
+const eatDecision    = require('../llm/eatDecision');
 const attackBrain    = require('./attack');
 const defanceBrain   = require('./defance');
 const craftBrain     = require('./craft');
@@ -1080,146 +1081,57 @@ function selectAction(situation) {
   // ── 7. Normal hunger / Procurement ──
   if (food <= 14) {
     if (hasFood) {
-      if (!_bot.autoEat) {
-        actions.push({
-          name: 'eat_normal',
-          priority: PRIORITIES.eat_normal,
-          maxDuration: 5000,
-          execute: async () => {
+      actions.push({
+        name: 'eat_normal',
+        priority: PRIORITIES.eat_normal,
+        maxDuration: 5000,
+        execute: async () => {
+          // Let the LLM decide whether to eat (guarded so we never judge/act on
+          // an unknown status right after spawn, and never eat while full).
+          const decision = await eatDecision.decideShouldEat(_bot, {
+            threatLevel: threatReport.level,
+            foodThreshold: 14,
+          });
+          if (decision.shouldEat) {
+            log(`🍽 LLM eat decision: EAT — ${decision.reason} (${decision.source})`);
             await eatBrain.eat(_bot, { silent: true, force: false });
-          },
-        });
-      }
+          } else {
+            log(`🍽 LLM eat decision: SKIP — ${decision.reason} (${decision.source})`);
+          }
+        },
+      });
     } else {
       actions.push({
         name: 'procure_food',
         priority: PRIORITIES.eat_normal,
         maxDuration: 40000,
         execute: async () => {
-          log('Out of food! Attempting to craft, cook, or hunt for food.');
-          let craftResult = { success: false };
-          try {
-            craftResult = await craftBrain.craftFoodIfPossible(_bot, { silent: true });
-          } catch {}
-          if (craftResult.success) {
-            log('Auto-crafted food during procurement.');
-            await eatBrain.eat(_bot, { silent: false, force: false });
-            return;
-          }
-
-          let cookResult = { success: false };
-          try {
-            cookResult = await cookController.cookBestFood(_bot);
-          } catch {}
-          if (cookResult.success) {
-            log('Cooked raw food during procurement.');
-            await eatBrain.eat(_bot, { silent: false, force: false });
-            return;
-          }
-
-          try {
-            const huntResult = await huntBrain.huntAnimals(_bot, { silent: false, count: 1, cook: false, maxDurationMs: 25000 });
-            if (huntResult.success) {
-              if (threatReport.level === 'none') {
-                try { await cookController.cookBestFood(_bot); } catch {}
-              }
-              await eatBrain.eat(_bot, { silent: false, force: false });
-            }
-          } catch (err) {
-            log(`Food procurement hunt failed: ${err.message}`);
-          }
+          log('Out of food! Asking LLM Brain for food procurement direction.');
+          await maybeAskCoreLLMForDirection('procure_food', { reason: 'out_of_food', food }, situation);
         },
       });
     }
   }
 
-  // ── 7b. Proactive hunting ──
-  // Hungry with low food stock and passive animals around. The completely
-  // empty-inventory case is handled by procure_food above (priority 40), so
-  // the two candidates never fight over the same situation; and the cortex
-  // single-slot mutex guarantees only one runs at any moment anyway.
-  if (threatReport.level === 'none' && health > 12 && food <= 12) {
-    const huntableNearby = huntBrain.countNearbyHuntable(_bot, 24);
-    if (huntableNearby > 0) {
-      actions.push({
-        name: 'hunt',
-        priority: PRIORITIES.hunt,
-        maxDuration: 30000,
-        execute: async () => {
-          announce('hunt', `Hunting for food (${huntableNearby} animals nearby)...`, 20000);
-          const result = await huntBrain.huntAnimals(_bot, { silent: true, count: 1, cook: false, maxDurationMs: 25000, ecologyGuard: true });
-          if (result.success && _bot.food <= 14) {
-            try { await eatBrain.eat(_bot, { silent: true, force: false }); } catch {}
-          }
-        },
-      });
-    }
-  }
-
-  // ── 7c. Fishing fallback ──
-  // Hungry, no land animals around, but water nearby → cast a line instead.
-  // Sits below hunting so animals stay the preferred source.
-  if (threatReport.level === 'none' && health > 12 && food <= 13) {
-    const animalsNearby = huntBrain.countNearbyHuntable(_bot, 24);
-    if (animalsNearby === 0) {
-      const waterNearby = world.getNearestBlock(_bot, 'water', 24);
-      if (waterNearby) {
-        actions.push({
-          name: 'fish',
-          priority: PRIORITIES.hunt - 2,
-          maxDuration: 45000,
-          execute: async () => {
-            announce('fish', '🎣 No land animals around — fishing for food...', 20000);
-            const result = await fishingBrain.fishNow(_bot, { silent: true, count: 3, maxDurationMs: 40000 });
-            if (result.success && _bot.food <= 14) {
-              try { await eatBrain.eat(_bot, { silent: true }); } catch {}
-            }
-          },
-        });
-      }
-    }
-  }
-
-  // ── 8. No tools — need to gather and craft ──
-  if (!hasPickaxe && isDaytime && threatReport.level === 'none') {
-    actions.push({
-      name: 'craft_tools',
-      priority: PRIORITIES.craft_tools,
-      maxDuration: 120000, // needs time to wander + chop a tree
-      execute: async () => {
-        await handleToolProgression();
-      },
-    });
-  }
-
-  // ── 9. Tool upgrade (stone → iron) ──
-  if (hasPickaxe && isDaytime && threatReport.level === 'none') {
-    const canUpgrade = canUpgradeTools();
-    if (canUpgrade) {
-      actions.push({
-        name: 'upgrade_tools',
-        priority: PRIORITIES.upgrade,
-        maxDuration: 30000,
-        execute: async () => {
-          await handleToolUpgrade();
-        },
-      });
-    }
-  }
-
-  // ── 10. Low resources (biome-aware) ──
+  // ── 8. Work tasks (gathering, mining, tools, building) ──
+  // Main decisions and control for work belong to the LLM Brain.
+  // When work/resource goals are needed, delegate to LLM Supervisor.
   const biomeLogTypes = biom.getLogTypes(_bot);
   const logCount = craftBrain.countAnyOf(_bot, biomeLogTypes);
   const starterStock = hasStarterBuildMaterials();
-  if (starterStock.ready && isDaytime && threatReport.level === 'none') {
-    actions.push({
-      name: 'starter_build',
-      priority: PRIORITIES.upgrade + 2,
-      maxDuration: 120000,
-      execute: async () => {
-        await handleStarterBuildOrCraft();
-      },
-    });
+
+  if (isDaytime && threatReport.level === 'none' && !_bot._currentTask) {
+    if (!hasPickaxe || logCount < 4 || (starterStock.ready && !_state.persistentGoal)) {
+      actions.push({
+        name: 'gather_resources',
+        priority: PRIORITIES.gather,
+        maxDuration: 45000,
+        execute: async () => {
+          log('Work/resource goal needed — delegating decision to LLM Brain.');
+          await maybeAskCoreLLMForDirection('work_needed', { hasPickaxe, logCount, starterReady: starterStock.ready }, situation);
+        },
+      });
+    }
   }
 
   {
@@ -1253,72 +1165,6 @@ function selectAction(situation) {
     }
   }
 
-  if (logCount < 10 && isDaytime && threatReport.level === 'none' && !isNight) {
-    actions.push({
-      name: 'gather_resources',
-      priority: PRIORITIES.gather,
-      maxDuration: 60000,
-      execute: async () => {
-        const plan = biom.getCurrentBiomePlan(_bot);
-        announce('gather', `🪵 Gathering ${plan.logTypes[0] || 'wood'} for this biome...`, 20000);
-        const result = await mineBrain.cutTreeSafely(_bot, _options, plan.logTypes);
-        if (result.success) {
-          await mineBrain.ensureProgression(_bot);
-        } else if (result.reason === 'no tree found') {
-          announce('gather_wander', `🌲 No ${plan.logTypes[0] || 'wood'} nearby — searching...`, 20000);
-          const wander = await mineBrain.wanderToTree(_bot, _options, plan.logTypes);
-          if (wander.success) {
-            await mineBrain.cutTreeSafely(_bot, _options, plan.logTypes);
-          } else if (biomeRisk.shouldRelocateForWood) {
-            await relocateToBetterBiomeForWood();
-          } else if (biom.needsSurfaceWood(_bot)) {
-            const fallbackLogs = biom.getFallbackLogTypes(_bot);
-            announce('gather_surface_fallback', `🌲 No native wood here — falling back to surface logs.`, 25000);
-            const retry = await mineBrain.wanderToTree(_bot, _options, fallbackLogs);
-            if (retry.success) {
-              await mineBrain.cutTreeSafely(_bot, _options, fallbackLogs);
-            }
-          }
-        }
-      },
-    });
-  }
-
-  // ── 11. Cook / smelt ──
-  if (food >= 10 && health >= 14 && threatReport.level === 'none' && isDaytime) {
-    const bestCookable = require('../library/cook').getBestCookableFood(_bot);
-    if (bestCookable) {
-      actions.push({
-        name: 'cook_food',
-        priority: PRIORITIES.cook,
-        maxDuration: 15000,
-        execute: async () => {
-          const result = await cookController.cookBestFood(_bot);
-          if (result.success) announce('cook', 'Started cooking food.', 15000);
-        },
-      });
-    }
-  }
-
-  // ── 12. Farming ──
-  if (isDaytime && threatReport.level === 'none' && food > 14 && health > 14) {
-    const wheatSeeds = craftBrain.countItem(_bot, 'wheat_seeds');
-    if (wheatSeeds > 5) {
-      const waterBlock = world.getNearestBlock(_bot, 'water', 16);
-      if (waterBlock) {
-        actions.push({
-          name: 'farm',
-          priority: PRIORITIES.farm,
-          maxDuration: 20000,
-          execute: async () => {
-            announce('farm', 'Running a farming cycle...', 20000);
-            await _bot.executeAction({ action: 'farm_cycle' });
-          },
-        });
-      }
-    }
-  }
-
   // ── 13. Auto-equip armor (quick, non-blocking) ──
   {
     const armorTypes = ['helmet', 'chestplate', 'leggings', 'boots'];
@@ -1338,27 +1184,10 @@ function selectAction(situation) {
     if (shouldUpgradeArmor) {
       actions.push({
         name: 'equip_armor',
-        priority: PRIORITIES.gather, // Low priority, quick action
+        priority: PRIORITIES.idle + 2,
         maxDuration: 5000,
         execute: async () => {
           await craftBrain.ensureArmor(_bot).catch(() => {});
-        },
-      });
-    }
-  }
-
-  // ── 14. Auto-craft bread when lots of wheat ──
-  {
-    const wheatCount = craftBrain.countItem(_bot, 'wheat');
-    const breadCount = craftBrain.countItem(_bot, 'bread');
-    if (wheatCount >= 9 && breadCount < 3 && threatReport.level === 'none') {
-      actions.push({
-        name: 'craft_bread',
-        priority: PRIORITIES.cook,
-        maxDuration: 8000,
-        execute: async () => {
-          const batches = Math.floor(wheatCount / 3);
-          try { await craftBrain.craft(_bot, 'bread', Math.min(batches, 5), { silent: true }); } catch {}
         },
       });
     }
