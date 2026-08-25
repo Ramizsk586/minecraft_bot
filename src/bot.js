@@ -77,6 +77,9 @@ const config = {
   host: envValue('MC_HOST', 'localhost'),
   port: parseInt(envValue('MC_PORT', '25565'), 10) || 25565,
   username: envValue('MC_USERNAME', 'AIBot'),
+  auth: envValue('MC_AUTH', 'offline'),
+  skinUrl: envValue('SKIN_URL', ''),
+  skinModel: envValue('SKIN_MODEL', 'steve'),
   version: normalizeMinecraftVersion(process.env.MC_VERSION),
   owner: envValue('OWNER_USERNAME'),
   provider: llmConfig.provider,
@@ -208,6 +211,9 @@ function refreshDashboardStatus(overrides = {}) {
     username,
     host: config.host,
     port: config.port,
+    auth: process.env.MC_AUTH || config.auth || 'offline',
+    skinUrl: process.env.SKIN_URL || config.skinUrl || '',
+    skinModel: process.env.SKIN_MODEL || config.skinModel || 'steve',
     owner: config.owner || 'N/A',
     persona: process.env.PERSONA || 'No custom persona set.',
     provider: process.env.PROVIDER || 'openrouter',
@@ -275,11 +281,32 @@ async function createBot() {
     config.version = '1.20.1';
   }
 
+  if (config.provider) {
+    try {
+      const { testConnection } = require('./providers');
+      console.log(`[Provider] Auto-testing provider '${config.provider}' connection...`);
+      const testResult = await testConnection({
+        provider: config.provider,
+        apiBase: config.llmApiBase,
+        model: config.llmModel,
+        apiKey: config.llmApiKey
+      });
+      if (testResult?.success) {
+        console.log(`[Provider] Auto-test success: ${testResult.message}`);
+      } else {
+        console.log(`[Provider] Auto-test notice: ${testResult?.message || 'Check provider configuration'}`);
+      }
+    } catch (testErr) {
+      console.warn(`[Provider] Auto-test skipped: ${testErr.message}`);
+    }
+  }
+
   bot = mineflayer.createBot({
     host: config.host,
     port: config.port,
     username: config.username,
     version: config.version,
+    auth: config.auth || envValue('MC_AUTH', 'offline'),
   });
   installCompactChat(bot, { maxLength: parseInt(envValue('CHAT_MAX_LENGTH', '96'), 10) || 96 });
 
@@ -323,9 +350,23 @@ async function createBot() {
   bot.lastInteractionTime = Date.now();
 
   bot.once('spawn', () => {
-    console.log(`✅ ${config.username} spawned in the world`);
+    console.log(`✅ ${config.username} spawned in the world (${config.auth || 'offline'} account)`);
     reconnectAttempt = 0;
     botConnecting = false;
+
+    if (config.skinUrl) {
+      try {
+        const model = config.skinModel || 'steve';
+        if (config.skinUrl.startsWith('http://') || config.skinUrl.startsWith('https://')) {
+          bot.chat(`/skin set URL ${model} ${config.skinUrl}`);
+        } else {
+          bot.chat(`/skin set ${config.skinUrl}`);
+        }
+        console.log(`[Skin] Custom skin command issued (${model}): ${config.skinUrl}`);
+      } catch (skinErr) {
+        console.warn(`[Skin] Could not apply skin: ${skinErr.message}`);
+      }
+    }
 
     // Start 3D Prismarine Browser Viewer
     const agentIdNum = parseInt(process.env.AGENT_ID || '0', 10);
@@ -552,23 +593,29 @@ async function startBotFromDashboard() {
 }
 
 async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
-  const nextHost = String(payload.host || '').trim() || 'localhost';
-  const nextPort = String(payload.port || '').trim() || '25565';
+  const nextHost = String(payload.host || payload.MC_HOST || '').trim() || 'localhost';
+  const nextPort = String(payload.port || payload.MC_PORT || '').trim() || '25565';
   const nextVersion = String(payload.version || payload.MC_VERSION || '').trim() || 'auto';
-  const nextOwner = String(payload.owner || '').trim();
+  const nextOwner = String(payload.owner || payload.OWNER_USERNAME || '').trim();
   // Username is managed via the Multi Bot tab; preserve the existing name
   // when the settings panel payload doesn't carry one.
-  const nextUsername = String(payload.username || '').trim()
+  const nextUsername = String(payload.username || payload.MC_USERNAME || '').trim()
     || process.env.MC_USERNAME
     || config.username
     || 'AIBot';
-  const nextProvider = String(payload.provider || '').trim() || 'openrouter';
-  const nextApiBase = resolveApiBase(nextProvider, payload.apiBase || payload.llmApiBase);
-  const nextModel = resolveModel(nextProvider, payload.model);
+  const nextAuth = String(payload.auth || payload.authType || payload.MC_AUTH || '').trim()
+    || process.env.MC_AUTH
+    || config.auth
+    || 'offline';
+  const nextSkinUrl = String(payload.skinUrl || payload.SKIN_URL || '').trim();
+  const nextSkinModel = String(payload.skinModel || payload.SKIN_MODEL || 'steve').trim();
+  const nextProvider = String(payload.provider || payload.PROVIDER || '').trim() || 'openrouter';
+  const nextApiBase = resolveApiBase(nextProvider, payload.apiBase || payload.LLM_API_BASE || payload.llmApiBase);
+  const nextModel = resolveModel(nextProvider, payload.model || payload.LLM_MODEL);
 
   // Ignore masked keys echoed back from the UI (they contain the mask separator)
   const MASK_PATTERN = /…|\.\.\./;
-  let nextApiKey = String(payload.apiKey || '').trim();
+  let nextApiKey = String(payload.apiKey || payload.MODEL_KEY || '').trim();
   if (!nextApiKey || MASK_PATTERN.test(nextApiKey)) {
     nextApiKey = process.env.MODEL_KEY || process.env.LLM_API_KEY || process.env.OPENROUTER_API_KEY || '';
   }
@@ -578,12 +625,15 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
     MC_PORT: nextPort,
     MC_VERSION: nextVersion,
     MC_USERNAME: nextUsername,
+    MC_AUTH: nextAuth,
+    SKIN_URL: nextSkinUrl,
+    SKIN_MODEL: nextSkinModel,
     OWNER_USERNAME: nextOwner,
     PROVIDER: nextProvider,
     LLM_API_BASE: nextApiBase,
     LLM_MODEL: nextModel,
     MODEL_KEY: nextApiKey,
-    PERSONA: String(payload.persona || '').trim(),
+    PERSONA: String(payload.persona || payload.PERSONA || '').trim(),
   };
 
   if (typeof helpers.updateEnvFile === 'function') {
@@ -600,8 +650,11 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
   config.version = nextVersion;
   config.owner = nextOwner;
   config.username = nextUsername;
+  config.auth = nextAuth;
+  config.skinUrl = nextSkinUrl;
+  config.skinModel = nextSkinModel;
   config.provider = updates.PROVIDER;
-  config.llmApiBase = getProviderApiBase(updates.PROVIDER, updates.LLM_API_BASE);
+  config.llmApiBase = resolveApiBase(updates.PROVIDER, updates.LLM_API_BASE);
   config.llmModel = updates.LLM_MODEL;
   config.llmApiKey = updates.MODEL_KEY;
   if (bot) {
@@ -622,7 +675,7 @@ async function saveSettingsFromDashboard(payload = {}, helpers = {}) {
 
   return {
     saved: true,
-    message: 'Settings saved to .env. Restart the bot process to fully apply provider changes.'
+    message: 'Settings saved to .env and applied successfully.'
   };
 }
 

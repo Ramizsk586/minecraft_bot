@@ -1644,6 +1644,43 @@
                             <label class="form-label">Owner Username</label>
                             <input type="text" class="form-control" id="settings-owner" value="N/A" />
                         </div>
+                    </div>
+
+                    <div class="card full-span" style="margin-top: 16px;">
+                        <span class="card-header">Account Authentication & Custom Skin</span>
+                        <div class="form-group">
+                            <label class="form-label">Account Mode</label>
+                            <select class="form-control" id="settings-auth">
+                                <option value="offline">Offline Account (Unauthenticated / Local Server)</option>
+                                <option value="microsoft">Valid Microsoft Account (Official Authentication)</option>
+                            </select>
+                            <span style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px; display:block;">
+                                <b>Offline Mode</b>: Connects without authentication using the bot username.<br/>
+                                <b>Microsoft Mode</b>: Prompts for Microsoft Device Code login link in terminal logs on initial connection.
+                            </span>
+                        </div>
+
+                        <div id="valid-account-skin-group" style="display: none; border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
+                            <div style="font-weight: 600; font-size: 0.9rem; margin-bottom: 10px; color: var(--text-primary); display: flex; align-items: center; gap: 6px;">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                Custom Skin Options (Valid Microsoft Account)
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Custom Skin (URL or Player Name)</label>
+                                <input type="text" class="form-control" id="settings-skin-url" placeholder="https://example.com/skin.png or PlayerName" />
+                                <span style="font-size:0.75rem; color:var(--text-secondary); margin-top:4px; display:block;">
+                                    Direct PNG image URL or player name to copy skin from (requires server skin plugin/mod support).
+                                </span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Skin Model Type</label>
+                                <select class="form-control" id="settings-skin-model">
+                                    <option value="steve">Classic / Steve (4px arms)</option>
+                                    <option value="alex">Slim / Alex (3px arms)</option>
+                                </select>
+                            </div>
+                        </div>
+
                         <div class="settings-actions" style="margin-top: 16px;">
                             <button id="save-settings-btn" class="btn">Save Server Settings</button>
                         </div>
@@ -2492,12 +2529,22 @@
         const settingsPort = document.getElementById('settings-port');
         const settingsVersion = document.getElementById('settings-version');
         const settingsOwner = document.getElementById('settings-owner');
+        const settingsAuth = document.getElementById('settings-auth');
+        const settingsSkinUrl = document.getElementById('settings-skin-url');
+        const settingsSkinModel = document.getElementById('settings-skin-model');
+        const validAccountSkinGroup = document.getElementById('valid-account-skin-group');
         const settingsProvider = document.getElementById('settings-provider');
         const settingsApiBase = document.getElementById('settings-api-base');
         const settingsModel = document.getElementById('settings-model');
         const settingsApiKey = document.getElementById('settings-api-key');
         const settingsPersona = document.getElementById('settings-persona');
         const saveSettingsBtn = document.getElementById('save-settings-btn');
+
+        if (settingsAuth && validAccountSkinGroup) {
+            settingsAuth.addEventListener('change', () => {
+                validAccountSkinGroup.style.display = settingsAuth.value === 'microsoft' ? 'block' : 'none';
+            });
+        }
 
         // Persona Assistant Controls
         const personaPromptInput = document.getElementById('persona-prompt-input');
@@ -2617,6 +2664,12 @@
             if (state.port && document.activeElement !== settingsPort) settingsPort.value = state.port;
             if (state.version && document.activeElement !== settingsVersion) settingsVersion.value = state.version;
             if (state.owner && document.activeElement !== settingsOwner) settingsOwner.value = state.owner;
+            if (state.auth && document.activeElement !== settingsAuth) {
+                settingsAuth.value = state.auth;
+                if (validAccountSkinGroup) validAccountSkinGroup.style.display = state.auth === 'microsoft' ? 'block' : 'none';
+            }
+            if (typeof state.skinUrl === 'string' && document.activeElement !== settingsSkinUrl) settingsSkinUrl.value = state.skinUrl;
+            if (state.skinModel && document.activeElement !== settingsSkinModel) settingsSkinModel.value = state.skinModel;
             if (typeof state.provider === 'string' && document.activeElement !== settingsProvider) settingsProvider.value = state.provider;
             if (typeof state.apiBase === 'string' && document.activeElement !== settingsApiBase) settingsApiBase.value = state.apiBase;
             if (typeof state.model === 'string' && document.activeElement !== settingsModel) settingsModel.value = state.model;
@@ -2980,17 +3033,33 @@
         }
 
         saveSettingsBtn.addEventListener('click', () => {
+            const statusMsg = document.getElementById('server-settings-status-msg');
+            if (statusMsg) {
+                statusMsg.style.display = 'block';
+                statusMsg.style.color = 'var(--text-secondary)';
+                statusMsg.innerText = '💾 Saving server settings...';
+            }
             socket.emit('save-settings', {
                 host: settingsHost.value.trim(),
                 port: settingsPort.value.trim(),
                 version: settingsVersion ? settingsVersion.value.trim() : 'auto',
                 owner: settingsOwner.value.trim(),
+                auth: settingsAuth ? settingsAuth.value : 'offline',
+                skinUrl: settingsSkinUrl ? settingsSkinUrl.value.trim() : '',
+                skinModel: settingsSkinModel ? settingsSkinModel.value : 'steve',
                 provider: settingsProvider.value.trim(),
                 apiBase: settingsApiBase ? settingsApiBase.value.trim() : '',
                 model: settingsModel.value.trim(),
                 apiKey: settingsApiKey.value.trim(),
                 persona: settingsPersona.value
             });
+            setTimeout(() => {
+                if (statusMsg) {
+                    statusMsg.style.color = '#4caf50';
+                    statusMsg.innerText = '✅ Server settings saved successfully!';
+                    setTimeout(() => { statusMsg.style.display = 'none'; }, 4000);
+                }
+            }, 500);
         });
 
         async function handlePersonaAction(action) {

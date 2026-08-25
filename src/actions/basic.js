@@ -26,14 +26,16 @@ function register(bot, goals) {
     },
 
     goto: async (action) => {
-      const goal = new goals.GoalBlock(action.x, action.y, action.z);
-      bot.pathfinder.setGoal(goal);
+      const goal = new goals.GoalNear(action.x, action.y, action.z, 1);
       bot.chat(`Walking to (${action.x}, ${action.y}, ${action.z})...`);
-      await new Promise((resolve) => {
-        bot.pathfinder.once('goal_reached', resolve);
-        setTimeout(resolve, 15000);
-      });
-      bot.chat('Arrived!');
+      try {
+        await bot.pathfinder.goto(goal);
+        bot.chat('Arrived!');
+      } catch (err) {
+        if (!/GoalChanged|cancelled/i.test(err.message || '')) {
+          bot.chat(`Could not reach (${action.x}, ${action.y}, ${action.z}): ${err.message}`);
+        }
+      }
     },
 
     attack: async (action) => {

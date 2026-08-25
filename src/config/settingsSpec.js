@@ -41,6 +41,9 @@ function validateSettingsPayload(payload = {}) {
       host: 'MC_HOST', port: 'MC_PORT', username: 'MC_USERNAME', version: 'MC_VERSION',
       owner: 'OWNER_USERNAME', model: 'LLM_MODEL', apiKey: 'MODEL_KEY',
       apiBase: 'LLM_API_BASE', persona: 'PERSONA',
+      provider: 'PROVIDER', auth: 'MC_AUTH', authType: 'MC_AUTH',
+      skinUrl: 'SKIN_URL', skinModel: 'SKIN_MODEL',
+      aiAutonomy: 'AI_AUTONOMY', autonomy: 'AI_AUTONOMY',
     };
     const key = byKey.has(rawKey) ? rawKey : aliasMap[rawKey];
     if (!key) {

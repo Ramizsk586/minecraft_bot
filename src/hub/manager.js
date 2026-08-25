@@ -141,15 +141,16 @@ function startAgent(name, options = {}) {
     AGENT_ID: String(agentId),
     VIEWER_PORT: String(3001 + agentId),
     MC_USERNAME: name,
+    MC_AUTH: cfg.auth || process.env.MC_AUTH || 'offline',
     MC_AUTO_START: 'true',
     JOIN_HUB: 'true',
     HUB_URL: `http://127.0.0.1:${port}`,
     DASHBOARD_TOKEN: hubToken || process.env.DASHBOARD_TOKEN || '',
     DASHBOARD_PORT: String(port),
   };
-  if (cfg.provider) env.MODEL_PROVIDER = cfg.provider;
-  if (cfg.apiBase) env.LLM_BASE_URL = cfg.apiBase;
-  if (cfg.model) env.VISION_MODEL = cfg.model;
+  if (cfg.provider) { env.PROVIDER = cfg.provider; env.MODEL_PROVIDER = cfg.provider; }
+  if (cfg.apiBase) { env.LLM_API_BASE = cfg.apiBase; env.LLM_BASE_URL = cfg.apiBase; }
+  if (cfg.model) { env.LLM_MODEL = cfg.model; env.VISION_MODEL = cfg.model; }
   if (cfg.apiKey) env.MODEL_KEY = cfg.apiKey;
   if (cfg.persona) env.PERSONA = cfg.persona;
 

@@ -65,7 +65,7 @@ function applyHooks(bot) {
       // 2. Mob & Creeper Hazard Hook (enemy proximity penalty)
       const mobHazardHook = function mobHazardHook(block) {
         if (!block || !block.position || !bot.entities) return 0;
-        if (bot._combatState?.target) return 0;
+        if (bot._combatState?.target || bot._currentTask) return 0;
 
         let maxPenalty = 0;
         const blockPos = block.position;
@@ -112,32 +112,22 @@ function applyHooks(bot) {
         return 0;
       };
 
-      // 4. Deep Hole & Drop Off Penalty Hook (3+ Block Fall Hazard)
+      // 4. Deep Void & Fatal Drop Penalty Hook
       const deepHolePenaltyHook = function deepHolePenaltyHook(block) {
         if (!block || !block.position) return 0;
-        const pos = block.position;
-
-        const bBelow1 = bot.blockAt(pos.offset(0, -1, 0));
-        const bBelow2 = bot.blockAt(pos.offset(0, -2, 0));
-        const bBelow3 = bot.blockAt(pos.offset(0, -3, 0));
-
-        if (isAirBlock(block) && isAirBlock(bBelow1) && isAirBlock(bBelow2) && isAirBlock(bBelow3)) {
-          return 4500;
-        }
+        const minY = bot.game?.minY ?? -64;
+        if (block.position.y <= minY + 1) return 15000; // Void safety
         return 0;
       };
 
-      // 5. Ravine & Cliff Chasm Hazard Hook (Advanced 3D Drop Classifier)
-      const caveFinder = require('../library/modules/caveFinder');
+      // 5. Lava & Fire Drop Penalty Hook
       const ravineCliffPenaltyHook = function ravineCliffPenaltyHook(block) {
         if (!block || !block.position) return 0;
-        const hazard = caveFinder.classifyTerrainHazard(bot, block.position);
-
-        if (hazard.level === 'fatal') return 15000;
-        if (hazard.level === 'extreme') return 9000 + (hazard.dropDistance * 400);
-        if (hazard.level === 'high') return 5000 + (hazard.dropDistance * 250);
-        if (hazard.level === 'moderate') return 2000;
-
+        const pos = block.position;
+        const bBelow = bot.blockAt(pos.offset(0, -1, 0));
+        if (bBelow && HAZARD_BLOCK_NAMES.has(bBelow.name)) {
+          return 15000;
+        }
         return 0;
       };
 
@@ -167,7 +157,7 @@ function applyHooks(bot) {
   let lastPosTime = Date.now();
   
   const checkInterval = setInterval(() => {
-    if (!bot || !bot.entity) return;
+    if (!bot || !bot.entity || bot.targetDigBlock) return;
     
     // Reset counters when not moving
     if (!bot.pathfinder || !bot.pathfinder.isMoving()) {
@@ -203,7 +193,7 @@ function applyHooks(bot) {
 
   // Auto-Door & Gate Opener Sensor (triggers while walking)
   const doorSensorInterval = setInterval(() => {
-    if (!bot || !bot.entity || !bot.pathfinder || !bot.pathfinder.isMoving()) return;
+    if (!bot || !bot.entity || bot.targetDigBlock || !bot.pathfinder || !bot.pathfinder.isMoving()) return;
 
     const pos = bot.entity.position;
     const vel = bot.entity.velocity;

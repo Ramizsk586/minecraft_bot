@@ -31,7 +31,7 @@ class ModeController {
     if (this.modesInterval) clearInterval(this.modesInterval);
 
     this.modesInterval = setInterval(async () => {
-      if (!this.bot || !this.bot.entity || this.isExecuting) return;
+      if (!this.bot || !this.bot.entity || this.isExecuting || this.bot.targetDigBlock) return;
       this.isExecuting = true;
 
       try {

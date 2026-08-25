@@ -721,11 +721,7 @@ function shouldTreatAsExternalActiveTask(taskName) {
   const task = String(taskName);
   if (task.startsWith('cortex:')) return false;
   if (task.startsWith('autonomy:')) return false;
-  if (task.startsWith('resume:')) return true;
-  if (task.includes('mine') || task.includes('gather') || task.includes('build') || task.includes('follow') || task.includes('farm') || task.includes('strip')) {
-    return true;
-  }
-  return false;
+  return true;
 }
 
 function isMaintenanceAction(actionName) {
@@ -1904,21 +1900,11 @@ async function handleIdleBehaviors() {
 const caveFinder = require('../library/modules/caveFinder');
 
 function microTick() {
-  if (!_running || !_bot || !_bot.entity) return;
+  if (!_running || !_bot || !_bot.entity || _bot.targetDigBlock) return;
   _telemetry.microTicks++;
 
   if (typeof _bot.health === 'number') {
     _trackHealthDelta(_bot.health);
-  }
-
-  // Rapid terrain & hazard scan
-  const currentHazard = caveFinder.classifyTerrainHazard(_bot, _bot.entity.position);
-  if (currentHazard.level === 'extreme' || currentHazard.level === 'fatal') {
-    if (_bot.pathfinder && _bot.pathfinder.isMoving()) {
-      _bot.setControlState('sprint', false);
-      _bot.setControlState('forward', false);
-      log(`⚡ Micro-tick cliff safety override: stopped movement near ${currentHazard.reason} (drop=${currentHazard.dropDistance} blocks)`);
-    }
   }
 
   // Instant emergency checks
@@ -1950,7 +1936,7 @@ function scheduleMicroTick() {
 }
 
 async function strategicTick() {
-  if (!_running || !_bot) return;
+  if (!_running || !_bot || _bot.targetDigBlock) return;
   _telemetry.strategicTicks++;
 
   if (_state.surviveActive) {
@@ -1986,7 +1972,7 @@ function scheduleStrategicTick() {
 // ─── Main Cortex Tick ────────────────────────────────────────────────────────
 
 async function cortexTick() {
-  if (!_running || !_bot) return;
+  if (!_running || !_bot || _bot.targetDigBlock) return;
   const tickStart = Date.now();
   _telemetry.tacticalTicks++;
 
@@ -2186,7 +2172,7 @@ function start(bot, options = {}) {
   _physicTickTimes = [];
   _healthHistory = [];
   _onPhysicTickListener = () => _onPhysicTick();
-  _bot.on('physicTick', _onPhysicTickListener);
+  _bot.on('physicsTick', _onPhysicTickListener);
 
   // Reset state
   _state.lastTickAt = Date.now();
@@ -2259,7 +2245,7 @@ function stop() {
 
   if (_bot) {
     if (_state._onDeath) _bot.off('death', _state._onDeath);
-    if (_onPhysicTickListener) _bot.off('physicTick', _onPhysicTickListener);
+    if (_onPhysicTickListener) _bot.off('physicsTick', _onPhysicTickListener);
   }
   _onPhysicTickListener = null;
 

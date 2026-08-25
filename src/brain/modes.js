@@ -122,7 +122,7 @@ function startModesLoop(bot) {
     name: 'dark_safety',
     priority: 30,
     shouldTrigger: async (bot) => {
-      if (bot.pathfinder && bot.pathfinder.isMoving()) return false;
+      if (bot._currentTask || (bot.pathfinder && bot.pathfinder.isMoving())) return false;
       const block = bot.blockAt(bot.entity.position);
       if (!block || block.light >= 7) return false;
       const torch = bot.inventory.items().find(i => i.name === 'torch');
@@ -151,6 +151,7 @@ function startModesLoop(bot) {
     name: 'survival_gear',
     priority: 25,
     shouldTrigger: async (bot) => {
+      if (bot._currentTask || (bot.pathfinder && bot.pathfinder.isMoving())) return false;
       return true; // Background maintenance check on gear, shield, and suffocation
     },
     execute: async (bot) => {
@@ -167,7 +168,7 @@ function startModesLoop(bot) {
     name: 'player_gaze',
     priority: 20,
     shouldTrigger: async (bot) => {
-      if (bot.pathfinder && bot.pathfinder.isMoving()) return false;
+      if (bot._currentTask || (bot.pathfinder && bot.pathfinder.isMoving())) return false;
       const players = Object.values(bot.players || {})
         .filter(p => p.entity && p.username !== bot.username)
         .filter(p => p.entity.position.distanceTo(bot.entity.position) < 6);
